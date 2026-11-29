@@ -1,0 +1,39 @@
+name: Daytrader V1 historical technical replay
+on:
+  push:
+    branches: [gold-ai-daytrader-1]
+    paths:
+      - '.github/workflows/daytrader-v1-history-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DAYTRADER_V1_ENABLED: '0'
+      DAYTRADER_V1_TELEGRAM_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: daytrader-v1-history-pilot
+          path: daytrader-history/
+          github-token: ${{ github.token }}
+          run-id: '45899278394'
+      - name: Validate collection report
+        run: |
+          python -c "import json; r=json.load(open('daytrader-history/report.json')); assert r['status']=='COLLECTED_UNVERIFIED'; assert all(x['present'] for x in r['windows']); print('Saved windows:',len(r['windows']))"
+      - name: Replay frozen technical rules
+        run: |
+          python -m daytrader_v1.history_replay --data daytrader-history --start 1764115200 --end 1795651200 --out replay-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daytrader-v1-technical-replay
+          path: replay-report.json
+          if-no-files-found: error
