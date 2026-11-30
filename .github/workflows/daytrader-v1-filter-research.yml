@@ -1,0 +1,35 @@
+name: Daytrader V1 filter research
+on:
+  push:
+    branches: [gold-ai-daytrader-1]
+    paths:
+      - '.github/workflows/daytrader-v1-filter-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DAYTRADER_V1_ENABLED: '0'
+      DAYTRADER_V1_TELEGRAM_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: daytrader-v1-history-pilot
+          path: daytrader-history/
+          github-token: ${{ github.token }}
+          run-id: '45899278394'
+      - name: Compare technical filters
+        run: python -m daytrader_v1.filter_research --data daytrader-history --start 1764115200 --end 1795651200 --out filter-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daytrader-v1-filter-research
+          path: filter-report.json
+          if-no-files-found: error
