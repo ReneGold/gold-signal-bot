@@ -1,0 +1,44 @@
+name: Daytrader V1 historical execution research
+on:
+  push:
+    branches: [gold-ai-daytrader-1]
+    paths:
+      - '.github/workflows/daytrader-v1-history-execution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DAYTRADER_V1_ENABLED: '0'
+      DAYTRADER_V1_TELEGRAM_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest daytrader_v1.test_history_execution -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: daytrader-v1-history-pilot
+          path: daytrader-history/
+          github-token: ${{ github.token }}
+          run-id: '45899278394'
+      - uses: actions/download-artifact@v4
+        with:
+          name: daytrader-v1-filter-research
+          path: research/
+          github-token: ${{ github.token }}
+          run-id: '46361525276'
+      - name: Simulate all variants and cost scenarios
+        run: |
+          python -m daytrader_v1.history_execution --data daytrader-history --candidates research/filter-report.json --out execution-report.json
+          python -c "import json; d=json.load(open('execution-report.json')); print(json.dumps({v:{s:{'status':r['status'],'summary':r['summary'],'rejected':r['rejected']} for s,r in x.items()} for v,x in d.items()},indent=2))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daytrader-v1-execution-research
+          path: execution-report.json
+          if-no-files-found: error
