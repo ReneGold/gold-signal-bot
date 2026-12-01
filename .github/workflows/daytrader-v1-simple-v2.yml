@@ -1,0 +1,35 @@
+name: Gold SIMPLE V2 filter comparison
+on:
+  push:
+    branches: [gold-ai-daytrader-1]
+    paths:
+      - '.github/workflows/daytrader-v1-simple-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DAYTRADER_V1_ENABLED: '0'
+      DAYTRADER_V1_TELEGRAM_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: daytrader-v1-history-pilot
+          path: daytrader-history/
+          github-token: ${{ github.token }}
+          run-id: '45899278394'
+      - run: python -m compileall -q daytrader_v1
+      - run: python -m daytrader_v1.simple_v2_research --data daytrader-history --out simple-v2-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daytrader-v1-simple-v2
+          path: simple-v2-report.json
+          if-no-files-found: error
