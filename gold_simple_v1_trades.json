@@ -8,7 +8,9 @@
       "stop": 3707.44,
       "target": 3658.54,
       "source": "telegram_confirmed_screenshot_2026-12-11",
-      "status": "OPEN"
+      "status": "STOP_LOSS",
+      "exit_candle_close": "2026-12-11T16:30:00+00:00",
+      "result_r": -1.0
     }
   ]
 }
