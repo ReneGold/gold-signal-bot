@@ -7,6 +7,7 @@ import argparse, json, os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from gold_simple_telegram_v1 import closed_bars, download, ema, rma, telegram
+from gold_simple_v1_outcomes import read_journal, add_delivered_trade, update_outcomes, stats, JOURNAL
 
 STEP=timedelta(minutes=15)
 STATE=Path("gold_simple_v1_sent_state.json")
@@ -102,7 +103,26 @@ def main():
             telegram(message,token,chat)
     result,updated=process(bars,now,state,deliver)
     print("STATUS="+result)
+    # Only Telegram-accepted new signals become journal entries.
     if result=="PAPER_SENT" and args.send_paper:
+        signal,_=latest_signal(bars)
+        if not signal or signal["signal_close"]!=updated["last_sent_signal_close"]:
+            raise RuntimeError("Signal state mismatch after Telegram acceptance")
+        updated.update({"entry":signal["entry"],"stop":signal["stop"],"target":signal["target"]})
         args.state.write_text(json.dumps(updated,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    journal=read_journal()
+    created=add_delivered_trade(journal,updated if result=="PAPER_SENT" else state) if args.send_paper else False
+    def outcome_notice(msg):
+        print(msg)
+        if args.send_paper:
+            token=os.getenv("TELEGRAM_BOT_TOKEN","")
+            chat=os.getenv("TELEGRAM_CHAT_ID","")
+            if not token or not chat:
+                raise RuntimeError("Missing Telegram credentials")
+            telegram(msg,token,chat)
+    changed=update_outcomes(journal,bars,outcome_notice) if args.send_paper else False
+    if (created or changed) and args.send_paper:
+        JOURNAL.write_text(json.dumps(journal,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print("PAPER_STATS="+json.dumps(stats(journal),sort_keys=True))
 
 if __name__=="__main__":main()
