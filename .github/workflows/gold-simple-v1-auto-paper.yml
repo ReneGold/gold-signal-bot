@@ -31,8 +31,8 @@ jobs:
           python-version: "3.12"
       - name: Code und Sicherheitschecks prüfen
         run: |
-          python -m py_compile gold_simple_telegram_v1.py gold_simple_live_paper.py
-          python -m unittest -q test_gold_simple_telegram_v1.py test_gold_simple_live_paper.py
+          python -m py_compile gold_simple_telegram_v1.py gold_simple_live_paper.py gold_simple_v1_outcomes.py
+          python -m unittest -q test_gold_simple_telegram_v1.py test_gold_simple_live_paper.py test_gold_simple_v1_outcomes.py
       - name: Neue geschlossene Gold-Kerze prüfen – nur PAPER-Signal
         env:
           TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
@@ -43,8 +43,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gold_simple_v1_sent_state.json
+          git add gold_simple_v1_sent_state.json gold_simple_v1_trades.json
           if ! git diff --cached --quiet; then
-            git commit -m "Persist Gold SIMPLE paper notification cursor"
+            git commit -m "Persist Gold SIMPLE paper signals and trade outcomes"
             git push origin HEAD:gold-simple-telegram-v1
           fi
