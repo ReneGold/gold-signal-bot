@@ -151,7 +151,9 @@
       "stop": 3691.11,
       "target": 3653.11,
       "source": "delivered_paper_signal",
-      "status": "OPEN"
+      "status": "TAKE_PROFIT",
+      "exit_candle_close": "2026-12-18T09:15:00+00:00",
+      "result_r": 2.0
     }
   ]
 }
