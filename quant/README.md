@@ -81,3 +81,17 @@ Acht Seiten bis 28.10.2026. Vor Januar, April, Juli und September 2026 wird der 
 Jede Variante filtert separat die gemeinsamen V7-Einstiege. Trend verlangt übereinstimmende Kursrichtung der letzten vier und sechzehn abgeschlossenen M15-Kerzen (rollierend, keine eigenen H1/H4-Brokerkerzen). Entropie unter 0,95 Bit für die Vorzeichen der letzten 16 Änderungen. London und New York jeweils 08 bis vor 17 Uhr lokal mit Überschneidungen. Der Kalender sperrt volle New Yorker Tage mit FOMC-Entscheidung, CPI oder Employment Situation laut https://www.bls.gov/schedule/2026/home.htm und https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm ohne historische Versionierung. Bayes prüft je gewählter V6-Variante eine positive Nettoquote über 50 Prozent mit Beta(2,2)-Prior und allen Trainingsausgängen. Im Test werden nur frühere Kandidaten derselben ausgewählten Variante nach ihrem Ausgang ergänzt, einschließlich ausgelassener Trades. Eine solche Quote berücksichtigt keine Gewinnhöhe.
 
 Q8 total meldet Anzahl, Netto-R, maximalen Rückgang in R und positive Trades bei 0,50 USD Kosten, dann Netto-R bei 0,25 und 1 USD je Unze. Die Auswahl bleibt bei der Kostenprüfung gleich. Ein kleinerer Drawdown bei weniger Trades allein ist kein Nachweis einer besseren Auswahl. Keine automatische Anwendung im Beobachter.
+
+## V9 – Stabilität des Entropiefilters
+
+    python v9.py gold.csv 2026
+    python v9.py earlier.csv 2025
+
+Zwei getrennte Stichproben mit je acht Seiten bis 28.10.2026 bzw. 31.07.2025. Die frühere Gegenprobe verwendet ihre eigene Vorgeschichte. Je vier Trainingsläufe mit wachsender Historie, Testbeginn 2026 im Januar, April, Juli und September, 2025 im Januar, März, Mai und Juli. Alle Filter verwenden dieselben V7-Kandidaten bei angenommenen 0,50 USD Kosten je Unze. V8 bezeichnet hier ausschließlich die Entropievariante. Jeder V9-Filter kommt einzeln dazu.
+
+* Hurst schätzt den Skalierungsexponenten aus Standardabweichungen der Logpreisänderungen über 1, 2, 4 und 8 Kerzen. Schwelle über 0,5. Bei nur 24 Renditen ist das ein grober Indikator.
+* Auto verlangt positive Autokovarianz mit Verzögerung eins.
+* Multi verlangt Entropie unter 0,95 Bit über 8, 16 und 24 M15-Renditen.
+* Stable verwirft Fenster mit maximaler absoluter kumulierter Abweichung vom Renditemittel geteilt durch die L2-Norm der zentrierten Renditen ab 1,36. Dieser CUSUM-Grenzwert ist eine Heuristik.
+
+Q9 meldet Anzahl, Netto-R, stärksten Rückgang in R und profitable Abschlüsse. Danach folgt das mittlere 95-Prozent-Intervall aus 10.000 zirkulären Block-Bootstrap-Stichproben zu je zwei aufeinanderfolgenden UTC-Kalenderwochen einschließlich Nullwochen. withoutBest entfernt die beste Woche, deltaV8 zeigt das gepaarte Intervall der Differenz zur V8 und folds die vier Teilergebnisse. Die Simulation zieht Wochen aus den vorhandenen Ergebnissen und trainiert die Modelle dabei nicht neu. Die Intervalle berücksichtigen weder die frühere Modellauswahl noch Mehrfachtests und sind keine Prognosegarantie. Kein Livehandel.
