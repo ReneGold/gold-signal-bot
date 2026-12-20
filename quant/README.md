@@ -1,0 +1,20 @@
+# Quant Master V1 · Paper-Prototyp
+
+Im Ordner quant mit Python 3.11+ ausführen. Keine Brokerverbindung. Keine automatische Aktivierung.
+
+    python -m pip install numpy pandas
+    python -m unittest -v
+    python bot.py gold.csv XAUUSD --cost 0.50 > report.json
+    python observe.py XAUUSD --cost 0.50
+
+0.50 ist ein frei gewählter Testwert. Komplette Kosten je Hin- und Rückgeschäft einschließlich Spread, Gebühren und Slippage in USD je Unze bzw. BTC angeben. Für Bitcoin BTCUSD und eigene Kosten verwenden. CSV je Markt mit timestamp,open,high,low,close aufsteigend, UTC-Kerzenbeginn, nur abgeschlossene M15-Kerzen. Mindestens 2005 Zeilen, möglichst mehrere Jahre. Keine Prüfung des Symbols bei CSV.
+
+observe.py benötigt TWELVE_DATA_API_KEY in der Umgebung und Zugang zu 5000 M15-Balken. Einmal je Viertelstunde etwa eine Minute nach Schluss aufrufen, ein Prozess pro Markt im selben persistenten Ordner. Optional --telegram mit TELEGRAM_BOT_TOKEN und TELEGRAM_CHAT_ID aus der Umgebung. Keine Schlüssel ins Repository schreiben. Lokales Protokoll und 60 Minuten Sperre nach Signal. Keine automatische Positionsverwaltung. Schlusskurs als Referenz, tatsächliche Verzögerungen und abweichende Kurse separat auswerten.
+
+## Forschungsstand
+
+Kalman-Trend, Momentum und Schwankungsfilter. 200 nächste historische Nachbarn im selben Markt nach euklidischer Distanz. Mindestens 800 abgeschlossene Vergleichsfenster. Geschätzter Nettoertrag mindestens 0,15 R. Alle Parameter sind Hypothesen. Die Trefferhäufigkeit ist unkalibriert, Vergleichsfenster überlappen. Keine Aussage über künftige Gewinne.
+
+Walk-forward ab Index 2000, Einstieg nächste Eröffnung, 1 R = 1,5 ATR(14), Ziel 2 R, Zeitende nach vier Kerzen. Bei Doppelberührung zuerst Verlust, Stop-Gaps zum schlechteren Eröffnungskurs. Lücken setzen Indikatoren zurück. Auswertungen schließen Signale mit Lücken im Folgefenster aus und zählen sie separat. Das kann Ergebnisse verzerren. Auch nach frühem Ausstieg bleiben vier Kerzen Abstand zwischen Signalen. Drawdown nur aus geschlossenen Trades in R. Keine Simulation von Kontogröße oder Hebel.
+
+Vor jeder Nutzung Datenquelle und Kosten prüfen, letzte Zeitperiode unangetastet lassen, gegen einfache Trendregel und V5 bei identischen Kosten vergleichen, danach getrennte Vorwärtsbeobachtung. Keine Freigabe für Echtgeld.
