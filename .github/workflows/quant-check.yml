@@ -26,26 +26,31 @@ jobs:
           key=os.environ['TWELVE_DATA_API_KEY']
           if not key: raise SystemExit('Missing API key')
           args=dict(symbol='XAU/USD',interval='15min',timezone='UTC',outputsize=5000,apikey=key)
-          from v8 import compare
-          end=pd.Timestamp('2026-10-28 23:45',tz='UTC')
-          pages=[]
-          for _ in range(8):
-              args['end_date']=end.strftime('%Y-%m-%d %H:%M:%S')
-              payload=request('https://api.twelvedata.com/time_series?'+urlencode(args))
-              meta=payload.get('meta',{})
-              if meta.get('symbol')!='XAU/USD' or meta.get('interval')!='15min':
-                  print('V6 unavailable page',len(pages)+1)
-                  break
-              df=pd.DataFrame(payload['values']).rename(columns={'datetime':'timestamp'})
-              df.timestamp=pd.to_datetime(df.timestamp,utc=True)
-              if df.timestamp.max()>end:
-                  print('V6 date bound ignored')
-                  break
-              pages.append(df)
-              end=df.timestamp.min()-STEP
-          if not pages: raise SystemExit('No independent data')
-          data=pd.concat(pages).sort_values('timestamp')
-          print('V6 total',len(data),'Saturday',int((data.timestamp.dt.dayofweek==5).sum()))
-          if len(pages)!=8: raise SystemExit('Incomplete V8 sample')
-          compare(data)
+          from v9 import compare
+          import time
+          start=time.monotonic()
+          for year,date in [(2026,'2026-10-28'),(2025,'2025-07-31')]:
+              if year==2025:
+                  time.sleep(max(0,62-(time.monotonic()-start)))
+              end=pd.Timestamp(date+' 23:45',tz='UTC')
+              pages=[]
+              for _ in range(8):
+                  args['end_date']=end.strftime('%Y-%m-%d %H:%M:%S')
+                  payload=request('https://api.twelvedata.com/time_series?'+urlencode(args))
+                  meta=payload.get('meta',{})
+                  if meta.get('symbol')!='XAU/USD' or meta.get('interval')!='15min':
+                      print('V6 unavailable page',len(pages)+1)
+                      break
+                  df=pd.DataFrame(payload['values']).rename(columns={'datetime':'timestamp'})
+                  df.timestamp=pd.to_datetime(df.timestamp,utc=True)
+                  if df.timestamp.max()>end:
+                      print('V6 date bound ignored')
+                      break
+                  pages.append(df)
+                  end=df.timestamp.min()-STEP
+              if not pages: raise SystemExit('No independent data')
+              data=pd.concat(pages).sort_values('timestamp')
+              print('V6 total',len(data),'Saturday',int((data.timestamp.dt.dayofweek==5).sum()))
+              if len(pages)!=8: raise SystemExit('Incomplete V8 sample')
+              compare(data,year)
           PY
