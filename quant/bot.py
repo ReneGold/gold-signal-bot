@@ -63,6 +63,9 @@ def evaluate(df,symbol,cost,latest=False,now=None):
         raise ValueError("Positive round-trip cost in price units required")
     now = pd.Timestamp.now(tz="UTC") if now is None else now
     t,p,x,g = prepare(df.reset_index(drop=True),now)
+    # Conservative sanity check, not a full venue calendar.
+    if symbol == "XAUUSD" and (t.dt.dayofweek == 5).any():
+        raise ValueError("Saturday UTC gold bars: verify data source before replay or signals")
     n = len(t)
     if n < START+H+1:
         raise ValueError("Need at least 2005 completed M15 bars")
