@@ -1,0 +1,5 @@
+*.last
+*.jsonl
+*.csv
+__pycache__/
+.env
