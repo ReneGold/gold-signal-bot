@@ -18,3 +18,11 @@ Kalman-Trend, Momentum und Schwankungsfilter. 200 nächste historische Nachbarn 
 Walk-forward ab Index 2000, Einstieg nächste Eröffnung, 1 R = 1,5 ATR(14), Ziel 2 R, Zeitende nach vier Kerzen. Bei Doppelberührung zuerst Verlust, Stop-Gaps zum schlechteren Eröffnungskurs. Lücken setzen Indikatoren zurück. Auswertungen schließen Signale mit Lücken im Folgefenster aus und zählen sie separat. Das kann Ergebnisse verzerren. Auch nach frühem Ausstieg bleiben vier Kerzen Abstand zwischen Signalen. Drawdown nur aus geschlossenen Trades in R. Keine Simulation von Kontogröße oder Hebel.
 
 Vor jeder Nutzung Datenquelle und Kosten prüfen, letzte Zeitperiode unangetastet lassen, gegen einfache Trendregel und V5 bei identischen Kosten vergleichen, danach getrennte Vorwärtsbeobachtung. Keine Freigabe für Echtgeld.
+
+## V2 – experimenteller Phasenfilter
+
+    python bot.py gold.csv XAUUSD --cost 0.50 --regime > v2.json
+
+Der optionale Filter verwendet ein Hidden-Markov-Modell mit festen Parametern. Die Änderung des Schlusskurses geteilt durch den vorherigen ATR folgt modellhaft einer Normalverteilung je Zustand. Mittelwerte −0,30, 0 und +0,30, Standardabweichung 0,65. Die Wahrscheinlichkeit für den Verbleib im Zustand beträgt 92 %. Nach Lücken beginnt die Berechnung mit gleicher Gewichtung. Der Filter verlangt mindestens 55 % Modellgewicht für die Handelsrichtung. Dieses Gewicht ist keine Trefferwahrscheinlichkeit. Die Parameter sind untrainierte Annahmen.
+
+Der Beobachter bleibt bei V1. Beide Varianten blockieren Gold bei Samstagsdaten (UTC). Twelve Data weist für XAU/USD 24/7 aus. Die Sperre dient dem vorsichtigen Abgleich mit den späteren Brokerzeiten. Nur der getrennte Workflow quant-check.yml kann einen Vergleich auf Montag bis Freitag durchführen, falls Samstagsdaten vorkommen. Dieser Test prüft die Software. Er bildet weder Feiertage und tägliche Handelspausen noch die tatsächlichen Ausführungskurse ab.
