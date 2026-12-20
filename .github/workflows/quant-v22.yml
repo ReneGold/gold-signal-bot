@@ -1,0 +1,51 @@
+name: Quant V22 Asia range study
+on:
+  push:
+    branches: [quant-master-v1-paper]
+    paths: [.github/workflows/quant-v22.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install pandas numpy xgboost-cpu==3.0.4
+      - run: cd quant && python3 -m unittest
+      - name: Check XAUUSD and replay
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: |
+          cd quant
+          python3 - <<'PY'
+          import os, pandas as pd
+          from observe import request, urlencode, evaluate, STEP
+          key=os.environ['TWELVE_DATA_API_KEY']
+          if not key: raise SystemExit('Missing API key')
+          from paper10 import fetch,main
+          from v22 import report,run
+          import time
+          def history(end,n):
+              pages=[]
+              for i in range(n):
+                  if i==8: time.sleep(62)
+                  try:
+                      data=fetch(end)
+                  except (RuntimeError, ValueError):
+                      break
+                  pages.append(data)
+                  end=data.timestamp.min()-STEP
+              if pages: return pd.concat(pages).sort_values("timestamp")
+          d=history(pd.Timestamp("2026-12-18 23:45",tz="UTC"),16)
+          assert d.timestamp.min()<pd.Timestamp("2024-12-19",tz="UTC")
+          choice=report(run(d))
+          time.sleep(62)
+          old=history(pd.Timestamp("2022-06-21 23:45",tz="UTC"),8)
+          if old is not None:
+              report(run(old,True),True,choice)
+          else:
+              print("Q22 older data unavailable")
+          PY
