@@ -1,0 +1,189 @@
+//@version=6
+indicator("QUANT MASTER V11 | Gold · Beobachtung", overlay=true, max_boxes_count=200, max_lines_count=300, max_labels_count=100, max_bars_back=80)
+bool showLocal = input.bool(true, "Lokale Kandidaten markieren")
+string raw = input.text_area("", "V10-Journal (paper.json) · manuell", tooltip="Rohtext oder nur das trades-Array einfügen. Keine Zugangsdaten.")
+bool valid = timeframe.isminutes and timeframe.multiplier == 15 and str.contains(syminfo.ticker,"XAUUSD") and not str.contains(syminfo.ticker,"247") and chart.is_standard
+int stepMs = 900000
+color teal = #16b6a4
+color amber = #e6a439
+color ink = #142438
+color red = #ed6675
+
+part(float p) =>
+    p > 0 ? -p * math.log(p) / math.log(2) : 0.0
+
+entropy(int n) =>
+    int up = 0
+    int down = 0
+    for i = 0 to n - 1
+        up += close[i] > close[i+1] ? 1 : 0
+        down += close[i] < close[i+1] ? 1 : 0
+    part(float(up)/n) + part(float(down)/n) + part(float(n-up-down)/n)
+
+// Brokerzeit entspricht New York + 7 Stunden im regulären Wochenfenster.
+int ny = hour(time,"America/New_York")*60 + minute(time,"America/New_York")
+int wd = dayofweek(time,"America/New_York")
+int srv = (ny+420)%1440
+bool business = ny >= 1020 ? wd >= dayofweek.sunday and wd <= dayofweek.thursday : wd >= dayofweek.monday and wd <= dayofweek.friday
+bool inside = valid and business and srv >= 120 and srv < 1380
+bool reset = not inside or not inside[1] or time-time[1] != stepMs
+var int count = 0
+count := not inside ? 0 : reset ? 1 : count+1
+var float level = na
+var float variance = 1.0
+if reset
+    level := close
+    variance := 1.0
+variance += 0.04
+float gain = variance/(variance+1)
+level += gain*(close-level)
+variance *= 1-gain
+float tr = reset ? high-low : math.max(high,close[1])-math.min(low,close[1])
+float atr = ta.sma(tr,14)
+float recent = ta.sma(tr,4)
+float slope = atr>0 ? (level-level[4])/atr : 0.0
+float h8 = entropy(8)
+float h16 = entropy(16)
+float h24 = entropy(24)
+bool showZones = input.bool(true,"Order Blocks und Fair Value Gaps")
+bool showSR = input.bool(true,"Unterstützung und Widerstand")
+bool strictMode = input.bool(false,"Alle fünf Zusatzfilter verlangen (Experiment)")
+bool showRR = input.bool(true,"Farbige Bereiche für importierte Trades")
+var float gains = 0.0
+var float losses = 0.0
+float changeNow = reset ? 0.0 : close-close[1]
+gains := reset ? 0.0 : (count>15 ? gains*13/14 : gains)+math.max(changeNow,0)/14
+losses := reset ? 0.0 : (count>15 ? losses*13/14 : losses)+math.max(-changeNow,0)/14
+float rsi14 = gains+losses>0 ? 100*gains/(gains+losses) : 50.0
+float support = ta.lowest(low[1],20)
+float resistance = ta.highest(high[1],20)
+plot(showSR and count>20 ? support : na,"Unterstützung",color.new(teal,35),1,plot.style_linebr)
+plot(showSR and count>20 ? resistance : na,"Widerstand",color.new(red,35),1,plot.style_linebr)
+plot(count>14 ? rsi14 : na,"RSI 14 · Sitzung",display=display.data_window)
+
+zone(bool bull, bool fresh, float topPrice, float bottomPrice, string caption) =>
+    var float upper = na
+    var float lower = na
+    var box area = na
+    if barstate.isconfirmed
+        if reset or fresh or (bull ? low<=lower : high>=upper)
+            if not na(area)
+                box.delete(area)
+            area := na
+            upper := na
+            lower := na
+        if fresh and inside
+            upper := topPrice
+            lower := bottomPrice
+            if showZones
+                color shade = bull ? teal : red
+                area := box.new(bar_index,upper,bar_index+5,lower,border_color=color.new(shade,42),bgcolor=color.new(shade,90),text=caption,text_color=shade,text_size=size.tiny,text_halign=text.align_right)
+        if not na(area)
+            box.set_right(area,bar_index+5)
+    bull ? upper : lower
+
+bool impulse = count>=14 and math.abs(close-open)>atr
+float obUp = zone(true,impulse and close>open and close[1]<open[1] and close>high[1],high[1],low[1],"OB +")
+float obDown = zone(false,impulse and close<open and close[1]>open[1] and close<low[1],high[1],low[1],"OB −")
+float gapUp = zone(true,count>=3 and low>high[2],low,high[2],"FVG +")
+float gapDown = zone(false,count>=3 and high<low[2],low[2],high,"FVG −")
+bool rising = slope>0
+float room = rising ? resistance-close : close-support
+float obRoom = rising ? obDown-close : close-obUp
+float gapRoom = rising ? gapDown-close : close-gapUp
+bool rsiOK = rising ? rsi14>50 and rsi14<69 : rsi14>31 and rsi14<50
+bool trendOK = rising ? close>close[4] and close>close[16] : close<close[4] and close<close[16]
+bool srOK = room<=0 or room>=atr
+bool obOK = na(obRoom) or obRoom>=atr
+bool gapOK = na(gapRoom) or gapRoom>=atr
+bool passAll = trendOK and rsiOK and srOK and obOK and gapOK
+bool visible = showLocal and (not strictMode or passAll)
+
+var int freeAt = 0
+bool ready = count>=25 and srv<=1110 and time_close>=freeAt
+bool candidate = barstate.isconfirmed and ready and math.abs(slope)>=0.4 and slope*(close-close[24])>0 and recent<=1.8*atr
+if candidate
+    freeAt := time_close+17*stepMs
+bool v8 = candidate and h16<0.95
+bool v9 = v8 and h8<0.95 and h24<0.95
+plotshape(visible and v8 and not v9 and slope>0, "V8 aufwärts", shape.labelup, location.belowbar, amber, text="BUY? 8", textcolor=ink, size=size.tiny)
+plotshape(visible and v8 and not v9 and slope<0, "V8 abwärts", shape.labeldown, location.abovebar, amber, text="SELL? 8", textcolor=ink, size=size.tiny)
+plotshape(visible and v9 and slope>0, "V8 + V9 aufwärts", shape.labelup, location.belowbar, teal, text="BUY? 9", textcolor=ink, size=size.tiny)
+plotshape(visible and v9 and slope<0, "V8 + V9 abwärts", shape.labeldown, location.abovebar, teal, text="SELL? 9", textcolor=ink, size=size.tiny)
+
+bool example = input.bool(false, "Letzter Kandidat · Beispiel 1:2 (kein Bot-Trade)")
+var box rewardBox = na
+var box riskBox = na
+if example and visible and v8
+    if not na(rewardBox)
+        box.delete(rewardBox)
+        box.delete(riskBox)
+    float delta = rising ? atr*1.5 : -atr*1.5
+    float goal = close+2*delta
+    float stopPrice = close-delta
+    rewardBox := box.new(bar_index,math.max(close,goal),bar_index+8,math.min(close,goal),border_color=teal,bgcolor=color.new(teal,82),text="Beispiel TP "+str.tostring(goal,format.mintick),text_color=teal,text_size=size.tiny)
+    riskBox := box.new(bar_index,math.max(close,stopPrice),bar_index+8,math.min(close,stopPrice),border_color=red,bgcolor=color.new(red,82),text="Beispiel SL "+str.tostring(stopPrice,format.mintick),text_color=red,text_size=size.tiny)
+
+// Nur das feste paper10-Schema. PENDING hat keine bestätigte Ausführung.
+field(string src,string key) =>
+    array<string> pieces = str.split(src, '"' + key + '":')
+    string val = ""
+    if array.size(pieces)>1
+        val := array.get(str.split(array.get(pieces,1),","),0)
+    str.replace_all(str.replace_all(val,'"',''),'}','')
+
+stamp(string s) =>
+    int result = na
+    if str.length(s)>=15
+        result := timestamp("UTC",int(str.tonumber(str.substring(s,0,4))),int(str.tonumber(str.substring(s,5,7))),int(str.tonumber(str.substring(s,8,10))),int(str.tonumber(str.substring(s,10,12))),int(str.tonumber(str.substring(s,13,15))))
+    result
+
+price(float value) =>
+    str.tostring(value,format.mintick)
+
+var string info = "Kein Import"
+if barstate.islastconfirmedhistory and valid and str.length(raw)>0
+    string clean = str.replace_all(str.replace_all(str.replace_all(str.replace_all(raw," ",""),"\n",""),"\t",""),"\r","")
+    array<string> rows = str.split(clean,'"models":')
+    int total = array.size(rows)-1
+    int drawn = 0
+    int pending = 0
+    if total>0
+        for i = math.max(1,total-79) to total
+            string row = array.get(str.split(array.get(rows,i),"}"),0)
+            string status = field(row,"status")
+            int start = stamp(field(row,"start"))
+            int bars = int(str.tonumber(field(row,"limit")))
+            float entry = str.tonumber(field(row,"entry"))
+            float sl = str.tonumber(field(row,"sl"))
+            float tp = str.tonumber(field(row,"tp"))
+            if status=="PENDING"
+                pending += 1
+            if not na(start) and not na(bars) and not na(entry) and not na(sl) and not na(tp)
+                int last = stamp(field(row,"exit_bar"))
+                int finish = na(last) ? start+bars*stepMs : last+stepMs
+                string models = str.contains(row,'"V9"') ? "V8+V9" : "V8"
+                string direction = tp>entry ? "BUY" : "SELL"
+                string msg = "PAPIER "+models+" "+direction+" · "+status+"\nE "+price(entry)+"   SL "+price(sl)+"   TP "+price(tp)+"   CRV 1:"+field(row,"target")
+                if showRR
+                    box.new(start,math.max(entry,tp),finish,math.min(entry,tp),xloc=xloc.bar_time,bgcolor=color.new(teal,80),border_color=teal)
+                    box.new(start,math.max(entry,sl),finish,math.min(entry,sl),xloc=xloc.bar_time,bgcolor=color.new(red,82),border_color=red)
+                line.new(start,entry,finish,entry,xloc=xloc.bar_time,color=color.blue,width=2)
+                line.new(start,sl,finish,sl,xloc=xloc.bar_time,color=red,width=2)
+                line.new(start,tp,finish,tp,xloc=xloc.bar_time,color=teal,width=2)
+                label.new(start,entry,msg,xloc=xloc.bar_time,style=tp>entry ? label.style_label_up : label.style_label_down,color=ink,textcolor=color.white,size=size.small)
+                drawn += 1
+    info := total>0 ? str.tostring(drawn)+" markiert · "+str.tostring(pending)+" offen ohne Kurs" : str.contains(clean,'"trades":[]') or clean=="[]" ? "0 Trades" : "Format prüfen"
+
+var table panel = table.new(position.bottom_right,1,6)
+if barstate.islast
+    string dir = count<25 ? "Aufwärmen" : slope>0 ? "Aufwärts" : slope<0 ? "Abwärts" : "Neutral"
+    string statusLine = not inside ? "Außerhalb der Sitzung" : dir+"   RSI "+(count>14 ? str.tostring(rsi14,"#.0") : "–")
+    string tests = (trendOK ? "Trend ✓" : "Trend ×")+(rsiOK ? "   RSI ✓" : "   RSI ×")+(srOK ? "   S/R ✓" : "   S/R ×")
+    string zones = (obOK ? "OB frei" : "OB nah")+(gapOK ? "   FVG frei" : "   FVG nah")
+    table.cell(panel,0,0,"QUANT  V11    |    GOLD  M15",text_color=color.white,bgcolor=ink)
+    table.cell(panel,0,1,valid ? statusLine : "XAUUSD · M15 · normale Kerzen",text_color=valid ? color.white : red,bgcolor=ink)
+    table.cell(panel,0,2,count>=25 ? tests : "–",text_color=color.white,bgcolor=ink)
+    table.cell(panel,0,3,count>=25 ? zones+"   H16 "+str.tostring(h16,"#.00") : "–",text_color=color.white,bgcolor=ink)
+    table.cell(panel,0,4,not showLocal ? "Vorfilter aus" : strictMode ? "Kandidaten · alle Filter" : "Kandidaten · Basisfilter",text_color=amber,bgcolor=ink)
+    table.cell(panel,0,5,"V10 manuell · "+info,text_color=teal,bgcolor=ink)
