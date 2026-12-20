@@ -71,3 +71,13 @@ V6 bestimmt weiterhin Einstiegskandidaten, Richtung, Stop, Ziel und Zeitlimit. D
 Der zweite Schätzer zieht 10.000 Pfade nach V5. Der erste Block stammt aus den 100 nächsten V6-Trainingsbeispielen. Die übrigen Stundenblöcke stammen aus dem gesamten Trainingspool. Nur wenn beide Schätzungen die angenommenen Kosten von 0,50 USD je Unze übertreffen, wird ein Kandidat ausgewählt. Die Kostenvarianten ändern die Auswahl nicht.
 
 Jeder Zeitraum wird separat im Verhältnis 60 zu 40 geteilt und neu trainiert. Der frühere Zeitraum ist eine historische Gegenprobe. Die spätere V6-Stichprobe war bereits bekannt. Ausgaben je Gruppe in der Reihenfolge Anzahl, Summe R, maximaler Rückgang R, Anzahl positiver Ergebnisse. Die 5.000 zufälligen Teilmengen gleicher Größe sind ein beschreibender Vergleich ohne Berücksichtigung zeitlicher Abhängigkeiten. Keine unabhängige Live-Validierung. Bei fehlender Auswahl wird kein Zufallsvergleich durchgeführt.
+
+## V8 – Einzelvergleich mit fortlaufend erweitertem Training
+
+    python v8.py gold.csv
+
+Acht Seiten bis 28.10.2026. Vor Januar, April, Juli und September 2026 wird der V7-Ansatz jeweils auf allen verfügbaren früheren Fenstern trainiert. Fenster über Abschnittsgrenzen bleiben außen vor. Keine Auswahl nach Testresultat. Die Daten wurden bereits für frühere Experimente verwendet. Die Zahl der Trainingsbeispiele und die Abstände der Kandidaten unterscheiden sich von den zwei V7-Tests. Deshalb zählt nur die im selben Lauf berechnete V7-Referenz.
+
+Jede Variante filtert separat die gemeinsamen V7-Einstiege. Trend verlangt übereinstimmende Kursrichtung der letzten vier und sechzehn abgeschlossenen M15-Kerzen (rollierend, keine eigenen H1/H4-Brokerkerzen). Entropie unter 0,95 Bit für die Vorzeichen der letzten 16 Änderungen. London und New York jeweils 08 bis vor 17 Uhr lokal mit Überschneidungen. Der Kalender sperrt volle New Yorker Tage mit FOMC-Entscheidung, CPI oder Employment Situation laut https://www.bls.gov/schedule/2026/home.htm und https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm ohne historische Versionierung. Bayes prüft je gewählter V6-Variante eine positive Nettoquote über 50 Prozent mit Beta(2,2)-Prior und allen Trainingsausgängen. Im Test werden nur frühere Kandidaten derselben ausgewählten Variante nach ihrem Ausgang ergänzt, einschließlich ausgelassener Trades. Eine solche Quote berücksichtigt keine Gewinnhöhe.
+
+Q8 total meldet Anzahl, Netto-R, maximalen Rückgang in R und positive Trades bei 0,50 USD Kosten, dann Netto-R bei 0,25 und 1 USD je Unze. Die Auswahl bleibt bei der Kostenprüfung gleich. Ein kleinerer Drawdown bei weniger Trades allein ist kein Nachweis einer besseren Auswahl. Keine automatische Anwendung im Beobachter.
