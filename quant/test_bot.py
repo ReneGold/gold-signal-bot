@@ -16,7 +16,9 @@ class TestPaper(unittest.TestCase):
         p=2000+np.arange(len(t))*.5
         df=pd.DataFrame(dict(timestamp=t,open=p,high=p+.6,low=p-.1,close=p+.5))
         def run(data,latest=False,now=t[-1]+STEP):
-            return evaluate(data,"XAUUSD",.1,latest,now)
+            return evaluate(data,"BTCUSD",.1,latest,now)
+        with self.assertRaisesRegex(ValueError,"Saturday"):
+            evaluate(df,"XAUUSD",.1,now=t[-1]+STEP)
         a=run(df)
         self.assertGreater(a["count"],0)
         self.assertEqual(a["trades"][:10],run(df.iloc[:2100])["trades"][:10])
@@ -36,14 +38,14 @@ class TestPaper(unittest.TestCase):
         import os
         from observe import observe
         t=pd.date_range(end=pd.Timestamp.now(tz="UTC").floor("15min"),periods=2200,freq=STEP)
-        payload=dict(meta=dict(symbol="XAU/USD",interval="15min"),
+        payload=dict(meta=dict(symbol="BTC/USD",interval="15min"),
                      values=[dict(datetime=str(d),open=2000+i,high=2001+i,low=1999.9+i,close=2001+i) for i,d in enumerate(t)])
         with TemporaryDirectory() as tmp, patch.dict(os.environ,TWELVE_DATA_API_KEY="dummy"), patch("observe.request",return_value=payload) as api, patch("observe.pd.Timestamp.now",return_value=t[-1]+pd.Timedelta(minutes=1)):
             cwd=os.getcwd()
             try:
                 os.chdir(tmp)
-                self.assertEqual(observe("XAUUSD",.1)["status"],"PAPER")
-                self.assertEqual(observe("XAUUSD",.1)["reason"],"COOLDOWN")
+                self.assertEqual(observe("BTCUSD",.1)["status"],"PAPER")
+                self.assertEqual(observe("BTCUSD",.1)["reason"],"COOLDOWN")
                 self.assertEqual(api.call_count,2)
             finally:
                 os.chdir(cwd)
