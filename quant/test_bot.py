@@ -49,3 +49,16 @@ class TestPaper(unittest.TestCase):
                 self.assertEqual(api.call_count,2)
             finally:
                 os.chdir(cwd)
+
+    def test_regime(self):
+        from regime import phases
+        p=np.zeros((100,4))
+        p[:,3]=np.r_[np.arange(50),np.arange(50)[::-1]]
+        x=np.ones((100,5))
+        g=np.arange(100)//50
+        proba=phases(p,x,g)
+        np.testing.assert_allclose(proba.sum(axis=1),1)
+        np.testing.assert_allclose(proba[:40],phases(p[:40],x[:40],g[:40]))
+        np.testing.assert_allclose(proba[50],1/3)
+        self.assertGreater(proba[49,2],.55)
+        self.assertGreater(proba[-1,0],.55)
