@@ -1,0 +1,44 @@
+name: Quant V17 regime replay
+on:
+  push:
+    branches: [quant-master-v1-paper]
+    paths: [.github/workflows/quant-v17.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install pandas numpy xgboost-cpu==3.0.4
+      - run: cd quant && python3 -m unittest
+      - name: Check XAUUSD and replay
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: |
+          cd quant
+          python3 - <<'PY'
+          import os, pandas as pd
+          from observe import request, urlencode, evaluate, STEP
+          key=os.environ['TWELVE_DATA_API_KEY']
+          if not key: raise SystemExit('Missing API key')
+          from paper10 import fetch,main
+          from v17 import compare
+          import time
+          end=pd.Timestamp("2026-12-18 23:45",tz="UTC")
+          pages=[]
+          for _ in range(8):
+              try:
+                  data=fetch(end)
+              except (RuntimeError, ValueError):
+                  print("Q10 historical limit",len(pages))
+                  break
+              pages.append(data)
+              end=data.timestamp.min()-STEP
+          if len(pages)<4: raise SystemExit('Not enough data')
+          if len(pages)>=4:
+              compare(pd.concat(pages).sort_values("timestamp"))
+          PY
