@@ -26,3 +26,11 @@ Vor jeder Nutzung Datenquelle und Kosten prüfen, letzte Zeitperiode unangetaste
 Der optionale Filter verwendet ein Hidden-Markov-Modell mit festen Parametern. Die Änderung des Schlusskurses geteilt durch den vorherigen ATR folgt modellhaft einer Normalverteilung je Zustand. Mittelwerte −0,30, 0 und +0,30, Standardabweichung 0,65. Die Wahrscheinlichkeit für den Verbleib im Zustand beträgt 92 %. Nach Lücken beginnt die Berechnung mit gleicher Gewichtung. Der Filter verlangt mindestens 55 % Modellgewicht für die Handelsrichtung. Dieses Gewicht ist keine Trefferwahrscheinlichkeit. Die Parameter sind untrainierte Annahmen.
 
 Der Beobachter bleibt bei V1. Beide Varianten blockieren Gold bei Samstagsdaten (UTC). Twelve Data weist für XAU/USD 24/7 aus. Die Sperre dient dem vorsichtigen Abgleich mit den späteren Brokerzeiten. Nur der getrennte Workflow quant-check.yml kann einen Vergleich auf Montag bis Freitag durchführen, falls Samstagsdaten vorkommen. Dieser Test prüft die Software. Er bildet weder Feiertage und tägliche Handelspausen noch die tatsächlichen Ausführungskurse ab.
+
+## V3 – PU Prime Standard / MT5 / XAUUSD
+
+    python volatility.py gold.csv
+
+UTC-M15-Daten wie oben. Auswertung nur im angenäherten regulären Zeitfenster 02 bis 23 Uhr Serverzeit. Keine direkte MT5-Verbindung. Standard ohne gesonderte Kommission, tatsächlicher Spread und Slippage unbekannt. Die Kosten in pu_replay.py sind Szenarien je Unze für Öffnen und Schließen zusammen.
+
+V3 prüft ausschließlich Varianzprognosen. Ab Index 2000 werden vollständige, nicht überlappende Stunden mit vier M15-Logrenditen ausgewertet. GARCH(1,1) mit festen Parametern 0,10 und 0,85, Varianzziel aus den ersten 24 Renditen nach jeder Pause. Vergleich mit dem gleitenden Mittel der letzten 24 quadrierten Renditen. QLIKE = ln(Prognose) + realisierte Varianz / Prognose. Kleiner ist besser. Die Stichprobe wurde bereits für frühere Versuche verwendet. Keine unabhängige Bestätigung, keine Änderung an den Signalen.
