@@ -34,3 +34,12 @@ Der Beobachter bleibt bei V1. Beide Varianten blockieren Gold bei Samstagsdaten 
 UTC-M15-Daten wie oben. Auswertung nur im angenäherten regulären Zeitfenster 02 bis 23 Uhr Serverzeit. Keine direkte MT5-Verbindung. Standard ohne gesonderte Kommission, tatsächlicher Spread und Slippage unbekannt. Die Kosten in pu_replay.py sind Szenarien je Unze für Öffnen und Schließen zusammen.
 
 V3 prüft ausschließlich Varianzprognosen. Ab Index 2000 werden vollständige, nicht überlappende Stunden mit vier M15-Logrenditen ausgewertet. GARCH(1,1) mit festen Parametern 0,10 und 0,85, Varianzziel aus den ersten 24 Renditen nach jeder Pause. Vergleich mit dem gleitenden Mittel der letzten 24 quadrierten Renditen. QLIKE = ln(Prognose) + realisierte Varianz / Prognose. Kleiner ist besser. Die Stichprobe wurde bereits für frühere Versuche verwendet. Keine unabhängige Bestätigung, keine Änderung an den Signalen.
+
+## V4 – Wahrscheinlichkeit eines Zieltreffers
+
+    python -m pip install xgboost-cpu==3.0.4
+    python v4.py gold.csv
+
+V4 vergleicht drei Prognosen getrennt nach Long und Short. Die Modelle werden nach den ersten 2000 gefilterten Kerzen eingefroren. Alle Trainingsausgänge müssen vor dieser Grenze liegen. Trainingsfenster können sich überschneiden. Der spätere Test nutzt nicht überlappende, vollständige Stunden mit dem V1-Trendfilter vor der Kosten- und Erwartungswertprüfung. Das sind hypothetische Gelegenheiten. Die Stichprobe wurde bereits für frühere Modellversuche genutzt.
+
+Ziel ist TP vor SL innerhalb von vier M15-Kerzen ab nächster Eröffnung. 1,5 ATR Risiko, 3 ATR Ziel. Zeitablauf und Stop zählen beide als kein TP, Doppelberührung konservativ als Stop. Richtungsspezifische Grundhäufigkeit und 200 nächste Nachbarn mit eingefrorenem Trainingsbestand dienen als Vergleich. XGBoost nutzt zusätzlich relativen ATR, HMM-Gewichte und GARCH-Schwankung. Der Brier-Score ist der mittlere quadratische Fehler der Wahrscheinlichkeiten, kleiner ist besser. Der Vergleich misst weder Gewinn noch Ausführungskosten oder die tatsächliche Quote eines Brokers. Keine Live-Anbindung.
