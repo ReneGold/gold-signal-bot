@@ -26,7 +26,7 @@ jobs:
           key=os.environ['TWELVE_DATA_API_KEY']
           if not key: raise SystemExit('Missing API key')
           args=dict(symbol='XAU/USD',interval='15min',timezone='UTC',outputsize=5000,apikey=key)
-          from v7 import compare
+          from v8 import compare
           end=pd.Timestamp('2026-10-28 23:45',tz='UTC')
           pages=[]
           for _ in range(8):
@@ -46,8 +46,6 @@ jobs:
           if not pages: raise SystemExit('No independent data')
           data=pd.concat(pages).sort_values('timestamp')
           print('V6 total',len(data),'Saturday',int((data.timestamp.dt.dayofweek==5).sum()))
-          if len(pages)<6: raise SystemExit('Incomplete V6 sample')
-          compare(pd.concat(pages[:6]).sort_values('timestamp'))
-          if len(pages)==8:
-              compare(pd.concat(pages[6:]).sort_values('timestamp'))
+          if len(pages)!=8: raise SystemExit('Incomplete V8 sample')
+          compare(data)
           PY
