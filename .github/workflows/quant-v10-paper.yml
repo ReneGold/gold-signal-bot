@@ -47,7 +47,9 @@ jobs:
           root=Path(os.environ["PAPER_HOME"])
           model=root/"frozen.npz"
           check=root/"training.sha256"
+          import time
           if not model.exists():
+              time.sleep(65)
               freeze(model)
           digest=hashlib.sha256(model.read_bytes()).hexdigest()
           if check.exists() and digest!=check.read_text().strip():
