@@ -95,3 +95,16 @@ Zwei getrennte Stichproben mit je acht Seiten bis 28.10.2026 bzw. 31.07.2025. Di
 * Stable verwirft Fenster mit maximaler absoluter kumulierter Abweichung vom Renditemittel geteilt durch die L2-Norm der zentrierten Renditen ab 1,36. Dieser CUSUM-Grenzwert ist eine Heuristik.
 
 Q9 meldet Anzahl, Netto-R, stärksten Rückgang in R und profitable Abschlüsse. Danach folgt das mittlere 95-Prozent-Intervall aus 10.000 zirkulären Block-Bootstrap-Stichproben zu je zwei aufeinanderfolgenden UTC-Kalenderwochen einschließlich Nullwochen. withoutBest entfernt die beste Woche, deltaV8 zeigt das gepaarte Intervall der Differenz zur V8 und folds die vier Teilergebnisse. Die Simulation zieht Wochen aus den vorhandenen Ergebnissen und trainiert die Modelle dabei nicht neu. Die Intervalle berücksichtigen weder die frühere Modellauswahl noch Mehrfachtests und sind keine Prognosegarantie. Kein Livehandel.
+
+## V10 – Papiertest, keine Verbindung zu MT5 oder Telegram
+
+Im Ordner quant mit TWELVE_DATA_API_KEY in der Umgebung und den Paketen numpy, pandas und xgboost-cpu==3.0.4 starten.
+
+    python -m unittest
+    python paper10.py
+
+Ein Aufruf prüft genau einen Zeitpunkt. Nur eine Instanz gleichzeitig verwenden. Ein dauerhafter lokaler Betrieb benötigt einen persistenten Ordner PAPER_HOME (Standard ~/.quant10) und einen Aufruf kurz nach jedem M15-Schluss. Der erste Aufruf erstellt frozen.npz aus sieben Seiten XAU/USD bis spätestens 28.10.2026. Ab dann liest der Prozess diesen Trainingsbestand ohne spätere Aufnahme von Testergebnissen. Das Journal paper.json enthält Prüfungen und die pro Signal betroffenen Varianten V8 und V9 (Multi). Die Vorschau ist nur Text. Die getrennte V1-Option --telegram wird hier nie verwendet. Keine Zugangsdaten ins Journal oder Repository schreiben.
+
+V10 verwendet die bisherigen Entropieschwellen, die V6-Auswahl und die V7-Freigabe. Unterschiede zum historischen Replay sind der feste Trainingsbestand, die Einzelberechnung der Monte-Carlo-Prognose, der betrachtete Ausschnitt der Kursdaten und die Ausführung. Ein Signal wird binnen fünf Minuten geprüft. Frühester Modell-Einstieg ist die darauf folgende volle Viertelstunde. Stop und Ziel werden am dann beobachteten Eröffnungskurs verankert. Auflösung anhand geschlossener Kerzen. Unklare Doppelberührung zählt als Stop, fehlende Kerzen als GAP ohne Ertrag. Nach einem Kandidaten bleiben vier Stunden ab Modellstart gesperrt. Kein Nachholen verpasster Signale. Keine Feiertagsprüfung, kein Tick-Replay.
+
+Modellkosten pro Unze sind 0,35 USD Spread plus zweimal 0,075 USD Slippage, jeweils multipliziert mit dem Verhältnis der mittleren Handelsspanne über vier Kerzen zum ATR(14), begrenzt auf 0,5 bis 2. Die Kosten werden nachträglich abgezogen und ändern keine Berührungsreihenfolge. Der historische Vergleich v10.compare(df) trennt 60 Prozent Training von 40 Prozent Test. Er verwendet wie V9 die nächste Eröffnung und prüft feste, variable und doppelte variable Kosten. Zahlenfolge je Strategie und Szenario ist Anzahl, Netto-R, Drawdown in R und profitable Abschlüsse. Ein einmaliger Actions-Test auf einem temporären Runner belegt keinen Dauerbetrieb und hinterlässt dort keinen persistenten Trainingsbestand.
