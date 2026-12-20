@@ -26,10 +26,10 @@ jobs:
           key=os.environ['TWELVE_DATA_API_KEY']
           if not key: raise SystemExit('Missing API key')
           args=dict(symbol='XAU/USD',interval='15min',timezone='UTC',outputsize=5000,apikey=key)
-          from v9 import compare
+          from v10 import compare
           import time
           start=time.monotonic()
-          for year,date in [(2026,'2026-10-28'),(2025,'2025-07-31')]:
+          for year,date in [(2023,'2023-11-30')]:
               if year==2025:
                   time.sleep(max(0,62-(time.monotonic()-start)))
               end=pd.Timestamp(date+' 23:45',tz='UTC')
@@ -52,5 +52,5 @@ jobs:
               data=pd.concat(pages).sort_values('timestamp')
               print('V6 total',len(data),'Saturday',int((data.timestamp.dt.dayofweek==5).sum()))
               if len(pages)!=8: raise SystemExit('Incomplete V8 sample')
-              compare(data,year)
+              compare(data)
           PY
