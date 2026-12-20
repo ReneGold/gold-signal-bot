@@ -34,7 +34,16 @@ jobs:
           df.timestamp=pd.to_datetime(df.timestamp,utc=True)
           df=df[df.timestamp+STEP<=pd.Timestamp.now(tz='UTC')].sort_values('timestamp')
           print('Closed bars',len(df),df.timestamp.min(),df.timestamp.max())
-          result=evaluate(df,'XAUUSD',0.50)
-          result.pop('trades')
-          print('Exploratory only, assumed cost USD 0.50',result)
+          df=df.sort_values('timestamp').reset_index(drop=True)
+          prices=df[['open','high','low','close']].astype(float)
+          sat=df.timestamp.dt.dayofweek.eq(5)
+          print('Saturday stats',int(sat.sum()),'changing close',int((sat & prices.close.diff().ne(0)).sum()),'nonflat',int((sat & prices.high.gt(prices.low)).sum()),'duplicate times',int(df.timestamp.duplicated().sum()))
+          print('Weekday counts Mon-Sun',df.timestamp.dt.dayofweek.value_counts().sort_index().tolist())
+          if sat.any():
+              print('QUARANTINE: weekday sensitivity only, invalid for performance claims')
+              df=df[df.timestamp.dt.dayofweek<5]
+          for regime in (False,True):
+              result=evaluate(df,'XAUUSD',0.50,regime=regime)
+              result.pop('trades')
+              print('Research only cost 0.50 regime',regime,result)
           PY
