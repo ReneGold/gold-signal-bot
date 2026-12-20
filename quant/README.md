@@ -61,3 +61,13 @@ Die erste 60-Prozent-Teilstichprobe der gefilterten M15-Kerzen bestimmt die Ausw
 Alle drei Ansätze verwenden dieselben V1-Trendeinstiege mit vollständigen vier Stunden und ohne Überlappung. Keine XGBoost- oder Monte-Carlo-Freigabe. Referenz 1,5 ATR / 3 R / 16 Kerzen. Das Raster kombiniert Stopps von 0,75 bis 2,5 ATR mit fünf Zielmultiplikatoren und vier Fristen. Die feste Variante maximiert den mittleren Nettoertrag in R im Training. Die dynamische Variante gewichtet diesen Mittelwert und den Mittelwert der 100 nächsten Trainingsfenster je zur Hälfte. Abstand nach V1, nur zum Signalzeitpunkt verfügbare Merkmale. Keine Nachjustierung im Test. Jeder Einstieg wird ausgewertet, auch bei negativer Prognose.
 
 Kosten im Training 0,50 USD je Unze, im Test zusätzlich 0,25 und 1,00 bei unveränderter Auswahl. Positivquote inklusive Zeitausstiegen. Drawdown aus abgeschlossenen Ergebnissen in R. Der Vergleich enthält keine echte Kontokurve oder Ausführung bei PU Prime.
+
+## V7 – gemeinsamer Filter für die dynamische V6
+
+    python v7.py gold.csv
+
+V6 bestimmt weiterhin Einstiegskandidaten, Richtung, Stop, Ziel und Zeitlimit. Der XGBoost-Regressor schätzt für die jeweils gewählte Variante den Bruttoertrag in R einschließlich Zeitausstieg. Merkmale sind V1-Trend und Momentum, relative Schwankung, gefilterte Zustandsgewichte und die GARCH-Prognose. Anders als V4 wird keine reine TP-Häufigkeit geschätzt. Pro Variante werden nur Trainingsausgänge verwendet.
+
+Der zweite Schätzer zieht 10.000 Pfade nach V5. Der erste Block stammt aus den 100 nächsten V6-Trainingsbeispielen. Die übrigen Stundenblöcke stammen aus dem gesamten Trainingspool. Nur wenn beide Schätzungen die angenommenen Kosten von 0,50 USD je Unze übertreffen, wird ein Kandidat ausgewählt. Die Kostenvarianten ändern die Auswahl nicht.
+
+Jeder Zeitraum wird separat im Verhältnis 60 zu 40 geteilt und neu trainiert. Der frühere Zeitraum ist eine historische Gegenprobe. Die spätere V6-Stichprobe war bereits bekannt. Ausgaben je Gruppe in der Reihenfolge Anzahl, Summe R, maximaler Rückgang R, Anzahl positiver Ergebnisse. Die 5.000 zufälligen Teilmengen gleicher Größe sind ein beschreibender Vergleich ohne Berücksichtigung zeitlicher Abhängigkeiten. Keine unabhängige Live-Validierung. Bei fehlender Auswahl wird kein Zufallsvergleich durchgeführt.
