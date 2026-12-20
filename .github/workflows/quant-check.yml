@@ -1,0 +1,40 @@
+name: Quant Gold data check
+on:
+  push:
+    branches: [quant-master-v1-paper]
+    paths: [.github/workflows/quant-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install pandas numpy
+      - run: cd quant && python3 -m unittest
+      - name: Check XAUUSD and replay
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: |
+          cd quant
+          python3 - <<'PY'
+          import os, pandas as pd
+          from observe import request, urlencode, evaluate, STEP
+          key=os.environ['TWELVE_DATA_API_KEY']
+          if not key: raise SystemExit('Missing API key')
+          args=dict(symbol='XAU/USD',interval='15min',timezone='UTC',outputsize=5000,apikey=key)
+          payload=request('https://api.twelvedata.com/time_series?'+urlencode(args))
+          meta=payload.get('meta',{})
+          if meta.get('symbol')!='XAU/USD' or meta.get('interval')!='15min':
+              raise SystemExit('Feed rejected or wrong instrument')
+          df=pd.DataFrame(payload['values']).rename(columns={'datetime':'timestamp'})
+          df.timestamp=pd.to_datetime(df.timestamp,utc=True)
+          df=df[df.timestamp+STEP<=pd.Timestamp.now(tz='UTC')].sort_values('timestamp')
+          print('Closed bars',len(df),df.timestamp.min(),df.timestamp.max())
+          result=evaluate(df,'XAUUSD',0.50)
+          result.pop('trades')
+          print('Exploratory only, assumed cost USD 0.50',result)
+          PY
