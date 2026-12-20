@@ -58,7 +58,7 @@ def outcome(bars, side, risk):
     return side*(close-entry)/risk,j,"TIME"
 
 
-def evaluate(df,symbol,cost,latest=False,now=None):
+def evaluate(df,symbol,cost,latest=False,now=None,regime=False):
     if not np.isfinite(cost) or cost<=0:
         raise ValueError("Positive round-trip cost in price units required")
     now = pd.Timestamp.now(tz="UTC") if now is None else now
@@ -71,6 +71,9 @@ def evaluate(df,symbol,cost,latest=False,now=None):
         raise ValueError("Need at least 2005 completed M15 bars")
     if latest and now-t.iloc[-1]-STEP > pd.Timedelta(minutes=5):
         return {"status":"WAIT","reason":"STALE"}
+    if regime:
+        from regime import phases
+        probabilities = phases(p,x,g)
     valid = np.isfinite(x).all(axis=1)
     complete = np.flatnonzero(valid[:-H] & (g[:-H]==g[H:]))
     labels = {}
@@ -88,6 +91,8 @@ def evaluate(df,symbol,cost,latest=False,now=None):
         if abs(slope)<.4 or side*trend<=0 or vol>1.8:
             continue
         # Only outcomes already known by signal close, even during walk-forward.
+        if regime and probabilities[i,side+1] < .55:
+            continue
         past = complete[(complete+H<=i)&(complete>=i-20000)]
         if len(past)<800:
             continue
@@ -128,5 +133,6 @@ if __name__=="__main__":
     parser.add_argument("market",choices=["XAUUSD","BTCUSD"])
     parser.add_argument("--cost",required=True,type=float)
     parser.add_argument("--latest",action="store_true")
+    parser.add_argument("--regime",action="store_true")
     args=parser.parse_args()
-    print(json.dumps(evaluate(pd.read_csv(args.csv),args.market,args.cost,args.latest),indent=2,allow_nan=False))
+    print(json.dumps(evaluate(pd.read_csv(args.csv),args.market,args.cost,args.latest,regime=args.regime),indent=2,allow_nan=False))
