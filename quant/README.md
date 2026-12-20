@@ -51,3 +51,13 @@ Ziel ist TP vor SL innerhalb von vier M15-Kerzen ab nächster Eröffnung. 1,5 AT
 Eigenständiges Experiment ohne XGBoost oder Live-Signale. Jede Variante nutzt dieselben V1-Trendkandidaten ohne EV-Filter und mit mindestens vier Stunden Abstand. Nur vollständige Vierstundenfenster innerhalb der angenäherten Sitzung zählen. Trainingspfade enden vor Index 2000. Für jedes Testfenster entstehen 10.000 Pfade durch Ziehen mit Zurücklegen. Der erste Stundenblock kommt aus den 200 ähnlichsten Trainingsfenstern, drei weitere unabhängig aus dem gesamten Trainingspool. Jeder Block wird in Einheiten des historischen Stopabstands ausgedrückt und an den letzten Schluss angefügt. Abhängigkeiten über Stundengrenzen können verloren gehen.
 
 Eintritt nächste Eröffnung, 1 R = 1,5 ATR. Ziele 1 bis 3 R in Schritten von 0,5 R, Fristen 30 bis 240 Minuten. Bei Ablauf zählt der Schluss, bei unklarer Reihenfolge der Stop. Kostenannahme 0,50 USD je Unze insgesamt. Die Ausgabe MC5 enthält Minuten, Ziel in R, mittlere TP-Prognose, Anzahl TP und SL, prognostiziertes und beobachtetes Netto-R je Einstieg, Brier-Fehler der Simulation und der historischen Richtungsquote. Kleinere Fehler sind besser. Die 20 Vergleiche auf wiederverwendeten Daten eignen sich nur zur Hypothesenbildung. Keine Aussage über Live-Ausführung bei PU Prime.
+
+## V6 – 120 Varianten im historischen Vergleich
+
+    python v6.py gold.csv
+
+Die erste 60-Prozent-Teilstichprobe der gefilterten M15-Kerzen bestimmt die Auswahl. Alle Trainingsausgänge liegen strikt vor der Grenze. Die letzten 40 Prozent dienen nur zur Auswertung. Der Workflow fordert bis zu sechs Seiten vor dem 29.10.2026 an. Die Historie liegt zeitlich vor den V5-Experimenten. Das ist kein prospektiver Test. Es gelten weiterhin die Einschränkungen des PU-Zeitfensters, der Datenquelle und der V5-Ausführungsregeln.
+
+Alle drei Ansätze verwenden dieselben V1-Trendeinstiege mit vollständigen vier Stunden und ohne Überlappung. Keine XGBoost- oder Monte-Carlo-Freigabe. Referenz 1,5 ATR / 3 R / 16 Kerzen. Das Raster kombiniert Stopps von 0,75 bis 2,5 ATR mit fünf Zielmultiplikatoren und vier Fristen. Die feste Variante maximiert den mittleren Nettoertrag in R im Training. Die dynamische Variante gewichtet diesen Mittelwert und den Mittelwert der 100 nächsten Trainingsfenster je zur Hälfte. Abstand nach V1, nur zum Signalzeitpunkt verfügbare Merkmale. Keine Nachjustierung im Test. Jeder Einstieg wird ausgewertet, auch bei negativer Prognose.
+
+Kosten im Training 0,50 USD je Unze, im Test zusätzlich 0,25 und 1,00 bei unveränderter Auswahl. Positivquote inklusive Zeitausstiegen. Drawdown aus abgeschlossenen Ergebnissen in R. Der Vergleich enthält keine echte Kontokurve oder Ausführung bei PU Prime.
