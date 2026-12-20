@@ -39,6 +39,6 @@ jobs:
           sat=df.timestamp.dt.dayofweek.eq(5)
           print('Saturday stats',int(sat.sum()),'changing close',int((sat & prices.close.diff().ne(0)).sum()),'nonflat',int((sat & prices.high.gt(prices.low)).sum()),'duplicate times',int(df.timestamp.duplicated().sum()))
           print('Weekday counts Mon-Sun',df.timestamp.dt.dayofweek.value_counts().sort_index().tolist())
-          from v4 import compare
+          from v5 import compare
           compare(df)
           PY
