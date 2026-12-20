@@ -1,8 +1,8 @@
-name: Quant V17 regime replay
+name: Quant V18 walk forward
 on:
   push:
     branches: [quant-master-v1-paper]
-    paths: [.github/workflows/quant-v17.yml]
+    paths: [.github/workflows/quant-v18.yml]
 permissions:
   contents: read
 jobs:
@@ -26,7 +26,7 @@ jobs:
           key=os.environ['TWELVE_DATA_API_KEY']
           if not key: raise SystemExit('Missing API key')
           from paper10 import fetch,main
-          from v17 import compare
+          from v18 import compare
           import time
           end=pd.Timestamp("2026-12-18 23:45",tz="UTC")
           pages=[]
