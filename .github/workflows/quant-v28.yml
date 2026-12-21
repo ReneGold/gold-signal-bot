@@ -1,0 +1,61 @@
+name: Quant V28 walk forward
+on:
+  push:
+    branches: [quant-master-v1-paper]
+    paths: [.github/workflows/quant-v28.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install scikit-learn==1.8.0 pandas numpy xgboost-cpu==3.0.4
+      - run: cd quant && python3 -m unittest
+      - name: Check XAUUSD and replay
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: |
+          cd quant
+          python3 - <<'PY'
+          import os, pandas as pd
+          from observe import request, urlencode, evaluate, STEP
+          key=os.environ['TWELVE_DATA_API_KEY']
+          if not key: raise SystemExit('Missing API key')
+          from paper10 import fetch,main
+          from v28 import report
+          import time
+          calls=0
+          def collect(end,begin,limit):
+              global calls
+              pages=[]
+              for _ in range(limit):
+                  if calls and calls%8==0: time.sleep(62)
+                  calls+=1
+                  try:
+                      data=fetch(end)
+                  except (RuntimeError, ValueError):
+                      print('Q28 retry after pause',len(pages))
+                      time.sleep(65)
+                      calls=1
+                      try:
+                          data=fetch(end)
+                      except (RuntimeError, ValueError):
+                          break
+                  pages.append(data)
+                  end=data.timestamp.min()-STEP
+                  if end<begin: break
+              if pages: return pd.concat(pages).sort_values('timestamp')
+          def stamp(day): return pd.Timestamp(day,tz="UTC")
+          d=collect(stamp("2026-12-19")-STEP,stamp("2020-01-24"),44)
+          if d is None: raise SystemExit("No market data")
+          report(d)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v28-paper-seed
+          path: quant/v28_seed.json
+          if-no-files-found: error
