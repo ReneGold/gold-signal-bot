@@ -50,7 +50,8 @@ jobs:
                   if end<begin: break
               if pages: return pd.concat(pages).sort_values('timestamp')
           def stamp(day): return pd.Timestamp(day,tz="UTC")
-          d=collect(stamp("2026-12-19")-STEP,stamp("2024-12-10"),34)
+          d=collect(stamp("2026-12-19")-STEP,stamp("2024-12-10"),52)
           if d is None: raise SystemExit("No market data")
+          print("Q30 range",len(d),d.timestamp.min(),d.timestamp.max())
           report(d)
           PY
