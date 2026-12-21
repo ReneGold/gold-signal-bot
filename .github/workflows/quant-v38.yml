@@ -28,6 +28,14 @@ jobs:
           from paper10 import fetch,main
           from v38 import report,fetch,STEP
           import time
+          import v30
+          def checked(url):
+              obj=request(url)
+              if 'values' not in obj:
+                  msg=str(obj.get('message','')).lower()
+                  print('Q38 provider',str(obj.get('code'))[:4] if str(obj.get('code')).isdigit() else 'unknown', [word for word in ('day','daily','minute','limit','credits','subscription','no data') if word in msg])
+              return obj
+          v30.request=checked
           calls=0
           def collect(end,begin,limit):
               global calls
@@ -52,5 +60,6 @@ jobs:
           def stamp(day): return pd.Timestamp(day,tz="UTC")
           d=collect(stamp("2026-12-19")-STEP,stamp("2023-12-10"),68)
           if d is None: raise SystemExit("No market data")
+          print('Q38 coverage',len(d),d.timestamp.min(),d.timestamp.max())
           report(d)
           PY
