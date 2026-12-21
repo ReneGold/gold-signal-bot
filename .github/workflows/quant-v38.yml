@@ -13,63 +13,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 -m pip install scikit-learn==1.8.0 pandas numpy xgboost-cpu==3.0.4
-      - run: cd quant && python3 -m unittest
-      - name: Check XAUUSD and replay
+      - run: python3 -m pip install scikit-learn==1.8.0 cryptography pandas numpy xgboost-cpu==3.0.4
+      - run: cd quant && python3 -m unittest cache_checks test_v38
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: ~/.cache/gold-m5-v1
+          key: gold-m5-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gold-m5-v1-
+      - name: Resume encrypted data snapshot and run V38
+        id: replay
         env:
           TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
-        run: |
-          cd quant
-          python3 - <<'PY'
-          import os, pandas as pd
-          from observe import request, urlencode, evaluate, STEP
-          key=os.environ['TWELVE_DATA_API_KEY']
-          if not key: raise SystemExit('Missing API key')
-          from paper10 import fetch,main
-          from v38 import report,fetch,STEP
-          import time
-          import v30
-          def checked(url):
-              import urllib.request, urllib.error, json
-              try:
-                  with urllib.request.urlopen(url,timeout=35) as res: obj=json.load(res)
-              except urllib.error.HTTPError as err:
-                  print('Q38 HTTP',err.code)
-                  try: obj=json.loads(err.read())
-                  except ValueError: raise RuntimeError('No JSON') from None
-              except Exception as err:
-                  print('Q38 transport',type(err).__name__)
-                  raise RuntimeError('Transport') from None
-              if 'values' not in obj:
-                  msg=str(obj.get('message','')).lower()
-                  print('Q38 provider',str(obj.get('code'))[:4] if str(obj.get('code')).isdigit() else 'unknown', [word for word in ('day','daily','minute','limit','credits','subscription','no data') if word in msg])
-                  if 'daily' in msg or 'day' in msg: raise SystemExit('Daily provider limit')
-              return obj
-          v30.request=checked
-          calls=0
-          def collect(end,begin,limit):
-              global calls
-              pages=[]
-              for _ in range(limit):
-                  if calls and calls%8==0: time.sleep(62)
-                  calls+=1
-                  try:
-                      data=fetch(end)
-                  except (RuntimeError, ValueError):
-                      print('Q38 retry after pause',len(pages))
-                      time.sleep(65)
-                      calls=1
-                      try:
-                          data=fetch(end)
-                      except (RuntimeError, ValueError):
-                          break
-                  pages.append(data)
-                  end=data.timestamp.min()-STEP
-                  if end<begin: break
-              if pages: return pd.concat(pages).sort_values('timestamp')
-          def stamp(day): return pd.Timestamp(day,tz="UTC")
-          d=collect(stamp("2026-12-19")-STEP,stamp("2023-12-10"),68)
-          if d is None: raise SystemExit("No market data")
-          print('Q38 coverage',len(d),d.timestamp.min(),d.timestamp.max())
-          report(d)
-          PY
+        run: cd quant && python3 gold_cache.py
+      - uses: actions/cache/save@v4
+        if: always() && steps.restore.outcome == 'success' && steps.replay.outcome != 'skipped'
+        with:
+          path: ~/.cache/gold-m5-v1
+          key: gold-m5-v1-${{ github.run_id }}-${{ github.run_attempt }}
