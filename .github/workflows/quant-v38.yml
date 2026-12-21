@@ -1,8 +1,8 @@
-name: Quant V36 walk forward
+name: Quant V38 walk forward
 on:
   push:
     branches: [quant-master-v1-paper]
-    paths: [.github/workflows/quant-v36.yml]
+    paths: [.github/workflows/quant-v38.yml]
 permissions:
   contents: read
 jobs:
@@ -26,7 +26,7 @@ jobs:
           key=os.environ['TWELVE_DATA_API_KEY']
           if not key: raise SystemExit('Missing API key')
           from paper10 import fetch,main
-          from v36 import report,fetch,STEP
+          from v38 import report,fetch,STEP
           import time
           calls=0
           def collect(end,begin,limit):
@@ -38,7 +38,7 @@ jobs:
                   try:
                       data=fetch(end)
                   except (RuntimeError, ValueError):
-                      print('Q36 retry after pause',len(pages))
+                      print('Q38 retry after pause',len(pages))
                       time.sleep(65)
                       calls=1
                       try:
