@@ -30,10 +30,20 @@ jobs:
           import time
           import v30
           def checked(url):
-              obj=request(url)
+              import urllib.request, urllib.error, json
+              try:
+                  with urllib.request.urlopen(url,timeout=35) as res: obj=json.load(res)
+              except urllib.error.HTTPError as err:
+                  print('Q38 HTTP',err.code)
+                  try: obj=json.loads(err.read())
+                  except ValueError: raise RuntimeError('No JSON') from None
+              except Exception as err:
+                  print('Q38 transport',type(err).__name__)
+                  raise RuntimeError('Transport') from None
               if 'values' not in obj:
                   msg=str(obj.get('message','')).lower()
                   print('Q38 provider',str(obj.get('code'))[:4] if str(obj.get('code')).isdigit() else 'unknown', [word for word in ('day','daily','minute','limit','credits','subscription','no data') if word in msg])
+                  if 'daily' in msg or 'day' in msg: raise SystemExit('Daily provider limit')
               return obj
           v30.request=checked
           calls=0
