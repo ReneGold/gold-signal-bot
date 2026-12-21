@@ -59,7 +59,7 @@ def report(df,forward=False):
         z=x[x.status=='closed']
         if mode!='PS':
             old=book(d,events,clock,80,0,True,True) if mode=='P' else book(d,events,clock,60,-1)
-            np.testing.assert_allclose(z.net,old[0].net)
+            np.testing.assert_allclose(z.net.astype(float),old[0].net.astype(float))
         assert not x.time.duplicated().any() and (x.groupby('date').size()<=2).all()
         print('Q34',mode,metrics(z),round(float(z.severe.sum()),2),stats,x.status.value_counts().to_dict(),'days',x.date.nunique())
         if len(z):
