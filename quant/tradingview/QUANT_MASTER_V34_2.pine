@@ -1,0 +1,276 @@
+//@version=6
+indicator("QUANT MASTER V34.2 | Gold M5 · Papier", overlay=true, max_bars_back=700, max_lines_count=300, max_labels_count=300)
+float equity = input.float(10000, "Beispielkapital in Kontowährung", minval=1)
+float cost = input.float(0.50, "Gesamtkosten USD je Unze", minval=0.01, step=0.05)
+bool levels = input.bool(true, "Hoch und Tief der vorigen 36 Kerzen")
+bool zonesOn = input.bool(true, "Kauf- und Verkaufszone anzeigen")
+float band = input.float(0.25, "Zonenbreite je Seite × Schwankungsbreite", minval=0.05, maxval=1.0, step=0.05)
+bool tags = input.bool(true, "Preisschilder für Papiertrades")
+bool historyTags = input.bool(true, "Preisschilder abgeschlossener Trades behalten")
+bool leftPanel = input.bool(true, "Dashboard links")
+bool valid = timeframe.isminutes and timeframe.multiplier == 5 and chart.is_standard and syminfo.ticker == "XAUUSD"
+string tz = "Europe/Berlin"
+color green = #52dfbd
+color red = #ff8488
+color gold = #f7c764
+color ink = #101e30
+color pale = #d8e5f5
+fmt(float x) => na(x) ? "–" : str.tostring(x, format.mintick)
+arrow(int x) => na(x) ? "–" : x > 0 ? "↑" : x < 0 ? "↓" : "→"
+grade(int x) => x >= 90 ? "A+" : x >= 80 ? "A" : x >= 70 ? "B" : x >= 60 ? "C" : "–"
+
+// Completed UTC buckets only. Separate persistent state per call.
+trend(simple int bars) =>
+    var float level = na
+    var float variance = 1.0
+    var float prev = na
+    var float down = 1.0/3
+    var float flat = 1.0/3
+    var float up = 1.0/3
+    var array<float> changes = array.new_float()
+    var int latest = na
+    var int direction = na
+    var int count = 0
+    int span = bars * 300000
+    if barstate.isconfirmed and time_close % span == 0 and time_close - time[bars-1] == span
+        float before = nz(level, close)
+        float gain = (variance + 0.06) / (variance + 1.06)
+        level := before + gain * (close - before)
+        variance := (variance + 0.06) * (1 - gain)
+        direction := int(math.sign(level - before))
+        if bars == 12
+            float delta = close - prev
+            float sd = array.size(changes) == 48 ? array.stdev(changes, false) : na
+            float a = 0.94*down + 0.04*flat + 0.02*up
+            float b = 0.04*down + 0.92*flat + 0.04*up
+            float c = 0.02*down + 0.04*flat + 0.94*up
+            if sd > 0
+                float z = math.max(-4.0, math.min(4.0, delta/sd))
+                a *= math.exp(-0.5*math.pow((z+0.65)/1.1,2))
+                b *= math.exp(-0.5*math.pow(z/1.1,2))
+                c *= math.exp(-0.5*math.pow((z-0.65)/1.1,2))
+            float total = a+b+c
+            down := a/total
+            flat := b/total
+            up := c/total
+            int phase = a >= b and a >= c ? -1 : b >= c ? 0 : 1
+            direction := count >= 50 and phase == direction ? direction : 0
+            if not na(delta)
+                array.push(changes,delta)
+                if array.size(changes)>48
+                    array.shift(changes)
+        count += 1
+        latest := time_close
+        prev := close
+    time_close - latest < span ? direction : int(na)
+
+int h1 = trend(12)
+int m15 = trend(3)
+int hr = hour(time_close,tz)
+int dow = dayofweek(time_close,tz)
+bool sessionOK = dow >= dayofweek.monday and dow <= dayofweek.friday and hr >= 7 and hr < 21
+int dayKey = year(time_close,tz)*10000 + month(time_close,tz)*100 + dayofmonth(time_close,tz)
+float v = ta.sma(ta.tr(true),14)
+float ratio = v/ta.median(v,96)
+float dist = math.round(1.5*v,2)
+float lo = ta.lowest(low[1],36)
+float hi = ta.highest(high[1],36)
+float top3 = ta.highest(high[1],3)
+float bot3 = ta.lowest(low[1],3)
+float change5 = ta.change(close)
+var float avgUp = na
+var float avgAbs = na
+avgUp := (13*nz(avgUp,math.max(change5,0))+math.max(change5,0))/14
+avgAbs := (13*nz(avgAbs,math.abs(change5))+math.abs(change5))/14
+float rsi = 100*avgUp/avgAbs
+bool buy = low < lo and close > lo and close > open
+bool sell = high > hi and close < hi and close < open
+int side = buy ? 1 : sell ? -1 : 0
+int score = 10 + (ratio >= 0.65 and ratio <= 1.8 ? 10 : 0) + (hr>=8 and hr<17 ? 5 : 0) + (1.5*v>=5 ? 5 : 0)
+score += (h1==side ? 10 : 0) + (m15==side ? 10 : 0)
+score += (buy ? close>top3 : close<bot3) ? 15 : 0
+score += (buy ? close-low : high-close) >= 0.7*(high-low) ? 15 : 0
+score += (buy ? rsi>=50 and rsi<=70 and rsi>rsi[1] : rsi>=30 and rsi<=50 and rsi<rsi[1]) ? 10 : 0
+score += (buy ? lo-low : high-hi) >= 0.2*v ? 10 : 0
+// Preview only. The original score and order logic below stay independent.
+preview(int d) =>
+    bool longSide = d==1
+    bool sweep = longSide ? buy : sell
+    int pts = (sweep ? 10 : 0) + (ratio>=0.65 and ratio<=1.8 ? 10 : 0) + (hr>=8 and hr<17 ? 5 : 0) + (1.5*v>=5 ? 5 : 0)
+    pts += (h1==d ? 10 : 0) + (m15==d ? 10 : 0)
+    pts += (longSide ? close>top3 : close<bot3) ? 15 : 0
+    pts += (longSide ? close-low : high-close) >= 0.7*(high-low) ? 15 : 0
+    pts += (longSide ? rsi>=50 and rsi<=70 and rsi>rsi[1] : rsi>=30 and rsi<=50 and rsi<rsi[1]) ? 10 : 0
+    pts += (longSide ? lo-low : high-hi) >= 0.2*v ? 10 : 0
+    pts
+int bp = preview(1)
+int sp = preview(-1)
+string needB = low>=lo ? "Tief unterschreiten" : close<=lo ? "Zurück über Tief" : close<=open ? "Grüne Kerze" : bp<80 ? "Unter 80" : "Muster erfüllt"
+string needS = high<=hi ? "Hoch überschreiten" : close>=hi ? "Zurück unter Hoch" : close>=open ? "Rote Kerze" : sp<60 ? "Unter 60" : "Muster erfüllt"
+float widthZ = math.min(v*band,(hi-lo)*0.45)
+distanceZ(float center) =>
+    float diff = math.abs(close-center)-widthZ
+    na(diff) ? "–" : diff<=0 ? "in Zone" : fmt(diff)
+string db = distanceZ(lo)
+string ds = distanceZ(hi)
+bool ready = not na(ratio) and time-time[36]==36*300000 and year(time_close,tz)>=2024
+bool premium = score>=80
+bool qualifies = side!=0 and (premium or sell and score>=60)
+var int countDay = 0
+var int losses = 0
+var int lastBar = na
+var int dir = 0
+var int points = 0
+var float gap = na
+var float entry = na
+var float stop = na
+var float target = na
+var int done = 0
+var int wins = 0
+var int firstDate = na
+var int pDone = 0
+var int pWins = 0
+var float pR = 0.0
+var int holes = 0
+var float sumR = 0.0
+var string last = "–"
+var string reason = "Aufwärmen"
+bool signal = false
+if barstate.isconfirmed and dayKey != dayKey[1]
+    countDay := 0
+int age = bar_index-lastBar
+if dir!=0 and age>=1 and time!=time_close[1]
+    dir := 0
+    holes += 1
+    last := "Datenlücke"
+if dir!=0 and age==1
+    entry := open
+    stop := entry-dir*gap
+    target := entry+dir*3*gap
+bool live = dir!=0 and not na(entry)
+float shownStop = live ? stop : na
+float shownEntry = live ? entry : na
+float shownTarget = live ? target : na
+if live and barstate.isconfirmed
+    float best = dir==1 ? high : low
+    float worst = dir==1 ? low : high
+    bool openTP = dir*(open-target)>=0
+    bool hitSL = dir*(worst-stop)<=0
+    bool hitTP = dir*(best-target)>=0
+    if openTP or hitSL or hitTP or age>=12
+        float exitPx = openTP ? target : hitSL ? (dir*(open-stop)<0 ? open : stop) : hitTP ? target : close
+        float result = (dir*(exitPx-entry)-cost)/(gap+cost)
+        if points>=80
+            pDone += 1
+            pWins += result>0 ? 1 : 0
+            pR += result
+        done += 1
+        wins += result>0 ? 1 : 0
+        sumR += result
+        if points>=80
+            losses := result<0 ? losses+1 : 0
+        last := (dir==1 ? "BUY " : "SELL ") + (openTP ? "TP" : hitSL ? "SL" : hitTP ? "TP" : "Zeit") + " · " + str.tostring(result,"#.##") + " R"
+        dir := 0
+    else if points>=80
+        float reach = dir*(best-entry)/gap
+        if reach>=2
+            stop := entry+dir*gap
+        else if reach>=1 and dir*(stop-entry)<0
+            stop := entry
+if valid and barstate.isconfirmed and dir==0
+    reason := not ready ? "Aufwärmen / Lücke" : not sessionOK ? "Außerhalb Sitzung" : countDay>=2 ? "Tageslimit" : not na(age) and age<13 ? "Wartezeit" : not qualifies ? "Kein Setup" : cost>0.15*dist ? "Kosten zu hoch" : "Bereit"
+    if reason=="Bereit"
+        if premium and losses>=2
+            losses := 0
+            reason := "PREMIUM pausiert"
+        else
+            signal := true
+            dir := side
+            if na(firstDate)
+                firstDate := time_close
+            lastBar := bar_index
+            points := score
+            gap := dist
+            entry := na
+            stop := na
+            target := na
+            countDay += 1
+            reason := "Nächste Eröffnung"
+            alert("V34 Papier XAUUSD M5 " + (dir==1 ? "BUY " : "SELL ") + grade(points) + " | Einstieg nächste Eröffnung | SL-Abstand " + fmt(gap) + " | TP-Abstand " + fmt(3*gap),alert.freq_once_per_bar_close)
+plot(valid and levels ? hi : na,"Vorheriges Hoch",color.new(color.red,65))
+plot(valid and levels ? lo : na,"Vorheriges Tief",color.new(color.teal,60))
+if live and age==1
+    line.new(bar_index,entry,bar_index+1,entry,color=color.blue,width=2)
+    line.new(bar_index,stop,bar_index+1,stop,color=color.red,width=2)
+    line.new(bar_index,target,bar_index+1,target,color=color.teal,width=2)
+plot(shownEntry,"Einstieg",color.blue,2,plot.style_linebr)
+plot(shownStop,"Stop-Loss",color.red,2,plot.style_linebr)
+plot(shownTarget,"Take Profit",color.teal,2,plot.style_linebr)
+plotshape(signal and side==1,"BUY",shape.labelup,location.belowbar,color.teal,text="BUY",textcolor=color.white,size=size.tiny)
+plotshape(signal and side==-1,"SELL",shape.labeldown,location.abovebar,color.red,text="SELL",textcolor=color.white,size=size.tiny)
+// Latest reference bands only. Their centre remains the exact sweep threshold.
+var box bZone = na
+var box sZone = na
+if barstate.islast and valid and zonesOn and not na(widthZ)
+    box.delete(bZone)
+    box.delete(sZone)
+    bZone := box.new(bar_index-36,lo+widthZ,bar_index+8,lo-widthZ,border_color=color.new(#008964,25),bgcolor=color.new(#00b88a,83),text="KAUFZONE  ·  "+fmt(lo),text_color=#007357,text_size=size.small,text_halign=text.align_left)
+    sZone := box.new(bar_index-36,hi+widthZ,bar_index+8,hi-widthZ,border_color=color.new(#cc3047,25),bgcolor=color.new(#e34960,83),text="VERKAUFSZONE  ·  "+fmt(hi),text_color=#bb253c,text_size=size.small,text_halign=text.align_left)
+
+// Anchor at the entry candle. Stop tag follows the active stop.
+var label eTag = na
+var label lTag = na
+var label tTag = na
+if live and tags
+    if age==1
+        eTag := label.new(bar_index,entry,"ENTRY "+fmt(entry),style=label.style_label_right,color=#245ec5,textcolor=color.white,size=size.small)
+        lTag := label.new(bar_index,shownStop,"SL "+fmt(shownStop),style=label.style_label_left,color=#bd2340,textcolor=color.white,size=size.small)
+        tTag := label.new(bar_index,target,"TP "+fmt(target),style=label.style_label_right,color=#008365,textcolor=color.white,size=size.small)
+    float activeStop = dir==0 ? shownStop : stop
+    label.set_xy(lTag,bar_index,activeStop)
+    label.set_text(lTag,"SL "+fmt(activeStop))
+if tags and dir==0 and not na(eTag)
+    if not historyTags
+        label.delete(eTag)
+        label.delete(lTag)
+        label.delete(tTag)
+    eTag := na
+    lTag := na
+    tTag := na
+
+stats(int w,int n,float r) =>
+    n==0 ? "–" : str.tostring(w)+"/"+str.tostring(n)+" · "+str.tostring(r,"0.00")+" R"
+var table panel = table.new(leftPanel ? position.middle_left : position.middle_right,2,21,bgcolor=ink,frame_color=#42556c,frame_width=1)
+row(int idx,string k,string val,color tint) =>
+    color bg = idx%2==0 ? ink : #172940
+    table.cell(panel,0,idx,k,text_color=pale,bgcolor=bg,text_size=size.small,text_halign=text.align_left)
+    table.cell(panel,1,idx,val,text_color=tint,bgcolor=bg,text_size=size.small,text_halign=text.align_right)
+if barstate.islast
+    if not valid
+        row(0,"V34 · Papier","XAUUSD · 5m · Standardkerzen",gold)
+    else
+        int ix = barstate.isconfirmed ? 0 : 1
+        string status = dir==0 ? "WARTEN" : dir==1 ? "BUY" : "SELL"
+        string phase = dir==0 or na(entry) ? reason : "Papier · " + str.tostring(age) + "/12"
+        string model = dir==0 ? "–" : (points>=80 ? "PREMIUM " : "STANDARD ")+grade(points)+" · "+str.tostring(points)
+        row(0,"QUANT  /  V34.2","GOLD  M5  ·  PAPIER",gold)
+        row(1,"Status",status,dir==0 ? gold : dir==1 ? green : red)
+        row(2,"Ablauf",phase,pale)
+        row(3,"Qualität",model,gold)
+        row(4,"Einstieg",dir==0 ? "–" : fmt(entry),pale)
+        row(5,"Stop-Loss",dir==0 ? "–" : fmt(stop),red)
+        row(6,"Take Profit",dir==0 ? "–" : fmt(target),green)
+        row(7,"H1  /  M15",arrow(h1[ix])+"   /   "+arrow(m15[ix]),pale)
+        row(8,"Volatilität",na(ratio[ix]) ? "–" : (ratio[ix]>1.3 ? "Hoch " : ratio[ix]<0.8 ? "Niedrig " : "Normal ")+str.tostring(ratio[ix],"#.##")+"×",pale)
+        row(9,"Berlin · Mo–Fr","07–21 Uhr · "+str.tostring(countDay)+"/2",pale)
+        row(10,"Plan · 0,25 %",str.tostring(equity*0.0025,"#.00")+" je Trade",gold)
+        row(11,"Letzter Abschluss",last,pale)
+        row(12,"Chart · positiv",done>0 ? str.tostring(100.0*wins/done,"#.0")+" % · "+str.tostring(wins)+"/"+str.tostring(done) : "Noch keine Trades",pale)
+        row(13,"Netto · Lücken",str.tostring(sumR,"#.##")+" R · "+str.tostring(holes),sumR<0 ? red : green)
+        row(14,"BUY · "+(na(bp[ix]) ? "–" : str.tostring(bp[ix])+"/100"),needB[ix],green)
+        row(15,"SELL · "+(na(sp[ix]) ? "–" : str.tostring(sp[ix])+"/100"),needS[ix],red)
+        row(16,"Abstand USD · B / S",db+" / "+ds,pale)
+        row(17,"PREMIUM · positiv",stats(pWins,pDone,pR),pale)
+        row(18,"STANDARD · positiv",stats(wins-pWins,done-pDone,sumR-pR),pale)
+        row(19,"Erster Einstieg",na(firstDate) ? "–" : str.format_time(firstDate,"dd.MM.yyyy HH:mm",tz),pale)
+        row(20,syminfo.prefix+" · Papier",str.tostring(cost,"0.00")+" USD/oz",gold)
