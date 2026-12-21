@@ -1,0 +1,443 @@
+//@version=6
+indicator("AURUM V8 | Trend · FVG · RSI | Papier", overlay=false, max_boxes_count=100, max_lines_count=150, max_labels_count=200)
+int lengthZ = input.int(20, "Zone · vorherige Kerzen", minval=5, maxval=200)
+float adxMin = input.float(20, "ADX mindestens", minval=0, maxval=100)
+float minGap = input.float(0.10, "FVG mindestens × ATR", minval=0.01, step=0.05)
+int ttl = input.int(40, "FVG gültig für Kerzen", minval=1, maxval=200)
+float mult = input.float(1.5,"Chartziel in Stop-Abständen",options=[1.5,2.0,2.5,3.0])
+int fromT = input.time(timestamp("26 Nov 2026 00:00 +0100"),"Test ab")
+int untilT = input.time(timestamp("01 Jan 2035 00:00 +0100"),"Test bis einschließlich")
+float capital = input.float(10000.0,"Papierkonto USD",minval=1)
+float pct = input.float(0.25,"Risiko in % vom Startkonto",minval=0.01,maxval=100)
+float budget = capital*pct/100
+int splitT = input.time(timestamp("22 Dec 2026 00:00 +0100"),"Neue Daten ab")
+bool trainView = input.bool(false,"Training im Chart anzeigen (nur Rückblick, keine Alarme)")
+float capR = input.float(2.0,"Tageslimit in R (0 = aus)",minval=0,step=0.25)
+bool validDates = fromT<splitT and splitT<untilT
+bool training = validDates and time>=fromT and time_close<splitT
+bool testing = validDates and time>=splitT and time_close<=untilT
+bool windowOK = trainView ? training : testing
+string tz = "Europe/Berlin"
+var int beginTest = na
+var int endTest = na
+var int daysN = 0
+var int prevDay = na
+var int entries = 0
+var int streak = 0
+var int worst = 0
+var int bucket = 0
+var counts = array.new_int(5,0)
+var totals = array.new_float(5,0.0)
+int limitBars = input.int(16, "Zeitstopp in Kerzen", minval=1, maxval=200)
+string model = input.string("C Umkehr","Chart und Alarme",options=["A Kontakt","B Mitte","C Umkehr","D Bruch"])
+bool filterH = input.bool(true, "H1-Filter aktiv")
+float costs = input.float(0.50, "Kosten je Trade in Preiseinheiten (XAUUSD in USD/oz)", minval=0, step=0.05)
+bool pastTags = input.bool(false, "Alte Preisschilder behalten")
+int transparency = input.int(94, "Transparenz abgeschlossener Trades", minval=0, maxval=100)
+bool showMa = input.bool(true, "EMA 20 und 50")
+bool showZ = input.bool(true, "Kauf- und Verkaufszone")
+bool showGap = input.bool(true, "Aktive Fair Value Gaps")
+bool panelLeft = input.bool(false, "Dashboard links")
+color bull = #00856C
+color bear = #C53C50
+color blue = #2866CF
+color mint = #5CE4BF
+color rose = #FF90A1
+color amber = #F6C567
+color light = #E0EBF6
+price(float x) => str.tostring(x,format.mintick)
+num(float x) => str.tostring(x,"0.0")
+
+float fast = ta.ema(close,20)
+float slow = ta.ema(close,50)
+float atr = ta.atr(14)
+float r = ta.rsi(close,14)
+[plusDI,minusDI,adx] = ta.dmi(14,14)
+int bias = fast>slow and slow>slow[3] ? 1 : fast<slow and slow<slow[3] ? -1 : 0
+float bottom = ta.lowest(low[1],lengthZ)
+float ceiling = ta.highest(high[1],lengthZ)
+float pad = math.min(0.4*atr[1],(ceiling-bottom)*0.25)
+float buyEdge = bottom+pad
+float sellEdge = ceiling-pad
+bool allowedTF = timeframe.isminutes and (timeframe.multiplier==5 or timeframe.multiplier==15)
+int hourly = request.security(syminfo.tickerid,"60",bias[1],lookahead=barmerge.lookahead_on)
+bool ready = chart.is_standard and allowedTF and bar_index>=math.max(55,lengthZ) and not na(adx) and not na(r) and atr>0
+plot(showMa ? fast : na,"EMA 20",color=#168BA1,linewidth=2,force_overlay=true)
+plot(showMa ? slow : na,"EMA 50",color=#D18D2A,linewidth=2,force_overlay=true)
+plot(r,"RSI 14",color=r>=50 ? bull : bear,linewidth=2)
+hiR = hline(70,"70",color=color.new(bear,30))
+hline(50,"50",color=color.gray,linestyle=hline.style_dotted)
+loR = hline(30,"30",color=color.new(bull,30))
+fill(hiR,loR,color=color.new(blue,94))
+
+// Each direction retains the newest confirmed three-candle imbalance.
+// Evaluate the previous gap before recording any new one.
+// Grades are fixed at confirmation. Only the newest gap per direction is tracked.
+int minGrade = 1
+gradeName(int g) => g==3 ? "Premium+" : g==2 ? "Premium" : "Standard"
+float midBody = math.abs(close[1]-open[1])
+float typicalBody = ta.sma(math.abs(close-open),20)[2]
+bool impulse = midBody>=0.7*(high[1]-low[1]) and midBody>1.5*typicalBody
+bool green3 = close>open and close[1]>open[1] and close[2]>open[2]
+bool red3 = close<open and close[1]<open[1] and close[2]<open[2]
+var int bullGrade = 0
+var int bearGrade = 0
+var float bullRest = na
+var float bearRest = na
+var float bLo = na
+var float bHi = na
+var float sLo = na
+var float sHi = na
+var int bStart = na
+var int sStart = na
+bool bExists = not na(bLo) and bar_index-bStart<=ttl
+bool sExists = not na(sHi) and bar_index-sStart<=ttl
+bool bGap = bExists and low<=bHi and low>bLo and close>bHi
+bool sGap = sExists and high>=sLo and high<sHi and close<sLo
+// A keeps the original V6 boundaries. B/C/D require touching the remaining gap.
+int priorBull = bullGrade
+int priorBear = bearGrade
+bool retBuy = bGap and low<=bullRest
+bool retSell = sGap and high>=bearRest
+bool bZone = low<=buyEdge and close>buyEdge
+bool sZone = high>=sellEdge and close<sellEdge
+// All entries at confirmed close, never retroactive fills at wick prices.
+bool touchL = bExists and open>=bullRest and low<=bullRest and low>bLo
+bool touchS = sExists and open<=bearRest and high>=bearRest and high<sHi
+float midL = (bLo+bHi)/2
+float midS = (sLo+sHi)/2
+bool halfL = touchL and bullRest>=midL and low<=midL
+bool halfS = touchS and bearRest<=midS and high>=midS
+bool longOK = bias==1 and plusDI>minusDI and r>50 and r<70 and r>r[1]
+bool shortOK = bias==-1 and minusDI>plusDI and r<50 and r>30 and r<r[1]
+float top3 = ta.highest(high[1],3)
+float bot3 = ta.lowest(low[1],3)
+var int armL = na
+var int armS = na
+bool crossL = (not testing or testing[1]) and bExists and low>bLo and bar_index-armL>=1 and bar_index-armL<=3 and close>top3 and close>bHi
+bool crossS = (not testing or testing[1]) and sExists and high<sHi and bar_index-armS>=1 and bar_index-armS<=3 and close<bot3 and close<sLo
+if barstate.isconfirmed
+    if not bExists or low<=bLo or crossL or bar_index-armL>3 or (testing and not testing[1])
+        armL := na
+    if not sExists or high>=sHi or crossS or bar_index-armS>3 or (testing and not testing[1])
+        armS := na
+    if touchL and na(armL) and not crossL
+        armL := bar_index
+    if touchS and na(armS) and not crossS
+        armS := bar_index
+// Independent descriptive score, no probability or threshold.
+quality(int d) =>
+    int q = (bias==d ? 20 : 0) + (hourly==d ? 20 : 0)
+    q += adx>=math.max(30,adxMin) ? 15 : adx>=adxMin ? 10 : 0
+    q += (d==1 ? plusDI>minusDI : minusDI>plusDI) ? 10 : 0
+    q += (d==1 ? r>50 and r<70 and r>r[1] : r<50 and r>30 and r<r[1]) ? 10 : 0
+    q += (d==1 ? bZone : sZone) ? 10 : 0
+    q += (d==1 ? touchL or crossL : touchS or crossS) ? 10 : 0
+    q += d*(close-open)>0 ? 5 : 0
+    q
+int qBuy = quality(1)
+int qSell = quality(-1)
+bool trendL = longOK and (not filterH or hourly==1)
+bool trendS = shortOK and (not filterH or hourly==-1)
+bool contiguous = time==time_close[1] and time[1]==time_close[2]
+if barstate.isconfirmed
+    if bExists and low<=bLo or not bExists
+        bLo := na
+        bHi := na
+        bullRest := na
+        bullGrade := 0
+    else
+        bullRest := math.min(bullRest,low)
+    if sExists and high>=sHi or not sExists
+        sLo := na
+        bearRest := na
+        bearGrade := 0
+    else
+        bearRest := math.max(bearRest,high)
+        sHi := na
+    if ready and contiguous and low-high[2]>=minGap*atr
+        bLo := high[2]
+        bHi := low
+        armL := na
+        bStart := bar_index
+        bullRest := low
+        bullGrade := green3 ? (impulse ? 3 : 2) : 1
+    if ready and contiguous and low[2]-high>=minGap*atr
+        sLo := high
+        sHi := low[2]
+        armS := na
+        sStart := bar_index
+        bearRest := high
+        bearGrade := red3 ? (impulse ? 3 : 2) : 1
+
+// Confirmed close is a paper reference. No broker connection.
+bool baseBuy = trendL and touchL
+bool baseSell = trendS and touchS
+bool buyB = trendL and halfL
+bool sellB = trendS and halfS
+// C reproduces V7 Standard.
+bool buyC = trendL and retBuy and close>open
+bool sellC = trendS and retSell and close<open
+bool buyD = trendL and crossL
+bool sellD = trendS and crossS
+bool visibleB = bullGrade>=minGrade
+bool visibleS = bearGrade>=minGrade
+int dayID = year(time_close,tz)*10000+month(time_close,tz)*100+dayofmonth(time_close,tz)
+bool resetDay = barstate.isfirst or dayID!=dayID[1]
+canRisk(float pnl) => capR==0 or pnl-1.0>=-capR-0.00000001
+bool permitBuy = model=="A Kontakt" ? baseBuy : model=="B Mitte" ? buyB : model=="C Umkehr" ? buyC : buyD
+bool permitSell = model=="A Kontakt" ? baseSell : model=="B Mitte" ? sellB : model=="C Umkehr" ? sellC : sellD
+// Each call maintains its own position and closed equity.
+if windowOK and ready and barstate.isconfirmed
+    if na(beginTest)
+        beginTest := time
+    endTest := time_close
+    int keyDay = year(time_close,tz)*10000+month(time_close,tz)*100+dayofmonth(time_close,tz)
+    if na(prevDay) or prevDay!=keyDay
+        prevDay := keyDay
+        daysN += 1
+paperBook(bool permitLong, bool permitShort, bool inPeriod) =>
+    var float daily = 0.0
+    if resetDay
+        daily := 0.0
+    var int pos = 0
+    var int won = 0
+    var int lost = 0
+    var int evenN = 0
+    var int first = na
+    var int entryScore = 0
+    var float gains = 0.0
+    var float losses = 0.0
+    var float netR = 0.0
+    var float bestR = 0.0
+    var float maxDD = 0.0
+    var int born = na
+    var float ep = na
+    var float sl = na
+    var float tp = na
+    if inPeriod and barstate.isconfirmed and pos!=0
+        bool takeOpen = pos*(open-tp)>=0
+        bool stopHit = pos==1 ? low<=sl : high>=sl
+        bool takeHit = pos==1 ? high>=tp : low<=tp
+        if stopHit or takeHit or bar_index-born>=limitBars
+            string why = takeOpen ? "TP" : stopHit ? "SL" : takeHit ? "TP" : "Zeit"
+            float px = why=="TP" ? tp : why=="SL" ? (pos*(open-sl)<0 ? open : sl) : close
+            float netMove = math.round((px-ep)*pos-costs,8)
+            float resultR = netMove/(math.abs(ep-sl)+costs)
+            won += netMove>0 ? 1 : 0
+            lost += netMove<0 ? 1 : 0
+            evenN += netMove==0 ? 1 : 0
+            gains += math.max(resultR,0)
+            losses += math.max(-resultR,0)
+            daily += resultR
+            netR += resultR
+            bestR := math.max(bestR,netR)
+            maxDD := math.max(maxDD,bestR-netR)
+            pos := 0
+    else if inPeriod and barstate.isconfirmed and canRisk(daily) and ready and adx>=adxMin and (permitLong or permitShort)
+        pos := permitLong ? 1 : -1
+        entryScore := permitLong ? qBuy : qSell
+        if na(first)
+            first := time_close
+        bool goBuy = pos==1
+
+        born := bar_index
+
+        ep := close
+        float span = math.max(1.5*atr,(goBuy ? ep-low : high-ep)+0.2*atr)
+        int ticks = math.max(1,math.ceil(span/syminfo.mintick))
+        sl := math.round_to_mintick(ep-pos*ticks*syminfo.mintick)
+        tp := math.round_to_mintick(ep+pos*math.round(mult*ticks)*syminfo.mintick)
+
+    [won+lost+evenN,won,netR,maxDD,gains,losses,pos]
+
+[bookAn,bookAw,bookAr,bookAd,bookAgain,bookAloss,bookApos] = paperBook(baseBuy,baseSell,training)
+[bookBn,bookBw,bookBr,bookBd,bookBgain,bookBloss,bookBpos] = paperBook(buyB,sellB,training)
+[bookCn,bookCw,bookCr,bookCd,bookCgain,bookCloss,bookCpos] = paperBook(buyC,sellC,training)
+[bookDn,bookDw,bookDr,bookDd,bookDgain,bookDloss,bookDpos] = paperBook(buyD,sellD,training)
+[bookEn,bookEw,bookEr,bookEd,bookEgain,bookEloss,bookEpos] = paperBook(baseBuy,baseSell,testing)
+[bookFn,bookFw,bookFr,bookFd,bookFgain,bookFloss,bookFpos] = paperBook(buyB,sellB,testing)
+[bookGn,bookGw,bookGr,bookGd,bookGgain,bookGloss,bookGpos] = paperBook(buyC,sellC,testing)
+[bookHn,bookHw,bookHr,bookHd,bookHgain,bookHloss,bookHpos] = paperBook(buyD,sellD,testing)
+fmt2(float v) => str.tostring(v,"0.00")
+stats(int countN,int winsN,float total,float draw,float profit,float loss) =>
+    countN==0 ? "–" : str.tostring(countN)+" · "+num(100.0*winsN/countN)+" · "+fmt2(total)+" · "+(loss>0 ? fmt2(profit/loss) : "–")+" · "+fmt2(draw)
+
+var int pos = 0
+var int won = 0
+var int lost = 0
+var int evenN = 0
+var int first = na
+var int entryScore = 0
+var float gains = 0.0
+var float losses = 0.0
+var float netR = 0.0
+var float bestR = 0.0
+var float maxDD = 0.0
+var int born = na
+var float ep = na
+var float sl = na
+var float tp = na
+var string sourceName = "–"
+var string lastExit = "–"
+var box riskBox = na
+var box winBox = na
+var line eLine = na
+var line sLine = na
+var line tLine = na
+var label eTag = na
+var label sTag = na
+var label tTag = na
+var float todayR = 0.0
+var int held = 0
+var int heldStart = na
+if resetDay and windowOK
+    todayR := 0.0
+bool goBuy = false
+bool goSell = false
+if windowOK and barstate.isconfirmed and pos!=0
+    box.set_right(riskBox,bar_index)
+    box.set_right(winBox,bar_index)
+    line.set_x2(eLine,bar_index)
+    line.set_x2(sLine,bar_index)
+    line.set_x2(tLine,bar_index)
+    label.set_x(eTag,bar_index)
+    label.set_x(sTag,bar_index)
+    label.set_x(tTag,bar_index)
+    bool takeOpen = pos*(open-tp)>=0
+    bool stopHit = pos==1 ? low<=sl : high>=sl
+    bool takeHit = pos==1 ? high>=tp : low<=tp
+    if stopHit or takeHit or bar_index-born>=limitBars
+        string why = takeOpen ? "TP" : stopHit ? "SL" : takeHit ? "TP" : "Zeit"
+        float px = why=="TP" ? tp : why=="SL" ? (pos*(open-sl)<0 ? open : sl) : close
+        float netMove = math.round((px-ep)*pos-costs,8)
+        float resultR = netMove/(math.abs(ep-sl)+costs)
+        won += netMove>0 ? 1 : 0
+        lost += netMove<0 ? 1 : 0
+        evenN += netMove==0 ? 1 : 0
+        gains += math.max(resultR,0)
+        losses += math.max(-resultR,0)
+        streak := netMove<0 ? streak+1 : 0
+        worst := math.max(worst,streak)
+        int sideIndex = pos==1 ? 0 : 1
+        array.set(counts,sideIndex,array.get(counts,sideIndex)+1)
+        array.set(totals,sideIndex,array.get(totals,sideIndex)+resultR)
+        array.set(counts,bucket,array.get(counts,bucket)+1)
+        array.set(totals,bucket,array.get(totals,bucket)+resultR)
+        todayR += resultR
+        held += time_close-heldStart
+        netR += resultR
+        bestR := math.max(bestR,netR)
+        maxDD := math.max(maxDD,bestR-netR)
+        box.set_bgcolor(riskBox,color.new(bear,transparency))
+        box.set_bgcolor(winBox,color.new(bull,transparency))
+        line.set_color(eLine,color.new(blue,65))
+        line.set_color(sLine,color.new(bear,65))
+        line.set_color(tLine,color.new(bull,65))
+        if not pastTags
+            label.delete(eTag)
+            label.delete(sTag)
+            label.delete(tTag)
+        label.new(bar_index,px,why+" "+str.tostring(resultR,"0.00")+"R",style=label.style_label_left,color=netMove>0 ? bull : netMove<0 ? bear : color.gray,textcolor=color.white,size=size.tiny,force_overlay=true)
+        lastExit := (pos==1 ? "BUY " : "SELL ")+why+" · "+price(px)
+        if testing
+            alert("AURUM V8 Papier | "+model+" TP "+num(mult)+" | "+syminfo.tickerid+" | Ende "+lastExit,alert.freq_once_per_bar_close)
+        pos := 0
+else if windowOK and canRisk(todayR) and barstate.isconfirmed and ready and adx>=adxMin and (permitBuy or permitSell)
+    heldStart := time_close
+    entries += 1
+    int hh = hour(time_close,tz)
+    bucket := hh<12 ? 2 : hh<16 ? 3 : 4
+    pos := permitBuy ? 1 : -1
+    entryScore := permitBuy ? qBuy : qSell
+    if na(first)
+        first := time_close
+    goBuy := pos==1
+    goSell := pos==-1
+    born := bar_index
+    sourceName := "FVG "+gradeName(goBuy ? priorBull : priorBear)
+    ep := close
+    float span = math.max(1.5*atr,(goBuy ? ep-low : high-ep)+0.2*atr)
+    int ticks = math.max(1,math.ceil(span/syminfo.mintick))
+    sl := math.round_to_mintick(ep-pos*ticks*syminfo.mintick)
+    tp := math.round_to_mintick(ep+pos*math.round(mult*ticks)*syminfo.mintick)
+    riskBox := box.new(bar_index,math.max(ep,sl),bar_index+1,math.min(ep,sl),border_color=na,bgcolor=color.new(bear,85),force_overlay=true)
+    winBox := box.new(bar_index,math.max(ep,tp),bar_index+1,math.min(ep,tp),border_color=na,bgcolor=color.new(bull,85),force_overlay=true)
+    eLine := line.new(bar_index,ep,bar_index+1,ep,color=blue,width=2,force_overlay=true)
+    sLine := line.new(bar_index,sl,bar_index+1,sl,color=bear,width=2,force_overlay=true)
+    tLine := line.new(bar_index,tp,bar_index+1,tp,color=bull,width=2,force_overlay=true)
+    eTag := label.new(bar_index+1,ep,"ENTRY "+price(ep),style=label.style_label_left,color=blue,textcolor=color.white,size=size.small,force_overlay=true)
+    sTag := label.new(bar_index+1,sl,"SL "+price(sl),style=label.style_label_left,color=bear,textcolor=color.white,size=size.small,force_overlay=true)
+    tTag := label.new(bar_index+1,tp,"TP "+price(tp),style=label.style_label_left,color=bull,textcolor=color.white,size=size.small,force_overlay=true)
+    if testing
+        alert("AURUM V8 Papier | "+model+" TP "+num(mult)+" | "+syminfo.tickerid+" | "+timeframe.period+" | "+(goBuy ? "BUY" : "SELL")+" | "+sourceName+" | "+str.tostring(entryScore)+"/100 | Entry "+price(ep)+" | SL "+price(sl)+" | TP "+price(tp),alert.freq_once_per_bar_close)
+plotshape(goBuy,"Kauf",shape.labelup,location.belowbar,bull,text="BUY",textcolor=color.white,size=size.small,force_overlay=true)
+plotshape(goSell,"Verkauf",shape.labeldown,location.abovebar,bear,text="SELL",textcolor=color.white,size=size.small,force_overlay=true)
+
+bandBox(int startAt,float upper,float lower,color col,string caption) =>
+    box.new(startAt,upper,bar_index+6,lower,border_color=color.new(col,30),bgcolor=color.new(col,87),text=caption,text_color=col,text_halign=text.align_left,text_size=size.small,force_overlay=true)
+var box demand = na
+var box supply = na
+var box rising = na
+var box falling = na
+segment(int i) =>
+    str.tostring(array.get(counts,i))+" / "+fmt2(array.get(totals,i))+" R"
+stamp(int ts) =>
+    na(ts) ? "–" : str.format_time(ts,"dd.MM.yy HH:mm",tz)
+bool details = input.bool(false,"Dashboard mit Zusatzstatistik")
+var table dash = table.new(panelLeft ? position.top_left : position.top_right,2,details ? 28 : 20,frame_color=#42556C,frame_width=1,force_overlay=true)
+row(int idx,string titleTxt,string valueTxt,color hue) =>
+    color bg = idx%2==0 ? #101F31 : #192B41
+    table.cell(dash,0,idx,titleTxt,text_halign=text.align_left,text_color=light,bgcolor=bg,text_size=size.small)
+    table.cell(dash,1,idx,valueTxt,text_halign=text.align_right,text_color=hue,bgcolor=bg,text_size=size.small)
+if barstate.islast
+    box.delete(demand)
+    box.delete(supply)
+    box.delete(rising)
+    box.delete(falling)
+    if ready and showZ
+        demand := bandBox(bar_index-lengthZ,buyEdge,bottom,bull,"KAUFZONE")
+        supply := bandBox(bar_index-lengthZ,ceiling,sellEdge,bear,"VERKAUFSZONE")
+    if ready and showGap and visibleB
+        rising := bandBox(bStart,bullRest,bLo,#167AC6,"FVG + "+gradeName(bullGrade)+(bullRest<bHi ? " · Teil" : ""))
+    if ready and showGap and visibleS
+        falling := bandBox(sStart,sHi,bearRest,#9354BD,"FVG − "+gradeName(bearGrade)+(bearRest>sLo ? " · Teil" : ""))
+    int k = barstate.isconfirmed ? 0 : 1
+    int t = bias[k]
+    float strength = adx[k]
+    string stateTxt = not chart.is_standard ? "Standardkerzen wählen" : not allowedTF ? "15m oder 5m wählen" : not validDates ? "Datum prüfen" : not windowOK ? (trainView ? "Rückblick" : "Test inaktiv") : not ready ? "Aufwärmen" : pos==1 ? "BUY aktiv" : pos==-1 ? "SELL aktiv" : "WARTEN"
+    int n = won+lost+evenN
+    string pf = losses>0 ? str.tostring(gains/losses,"0.00") : "–"
+    string cause = not windowOK ? "Test pausiert" : pos!=0 ? sourceName+" · "+str.tostring(entryScore)+"/100" : not ready ? "–" : not canRisk(todayR) ? "Tageslimit" : not (t==1 ? visibleB : visibleS) ? "Passendes FVG fehlt" : strength<adxMin ? "ADX zu niedrig" : t==0 ? "Trend unklar" : filterH and hourly[k]!=t ? "H1 abweichend" : "Setup abwarten"
+    string gaps = visibleB and visibleS ? "Beide" : visibleB ? "↑ "+gradeName(bullGrade) : visibleS ? "↓ "+gradeName(bearGrade) : "–"
+    string tfTrend = t==1 ? "↑" : t==-1 ? "↓" : "→"
+    string hTrend = hourly[k]==1 ? "↑" : hourly[k]==-1 ? "↓" : "→"
+    row(0,"AURUM V8 · "+num(mult)+"×",syminfo.ticker+" · M"+timeframe.period,amber)
+    row(1,(trainView ? "Training · " : "Test · ")+model,stateTxt,pos==1 ? mint : pos==-1 ? rose : amber)
+    row(2,"Chart / H1",tfTrend+" / "+hTrend+(filterH ? " · Filter an" : " · Filter aus"),light)
+    row(3,"ADX · RSI",num(strength)+(strength<adxMin ? " schwach" : strength>=math.max(30,adxMin) ? " stark" : " mittel")+" · "+num(r[k]),light)
+    row(4,"FVG aktiv",gaps,light)
+    row(5,"Kaufzone",ready ? price(bottom)+" – "+price(buyEdge) : "–",mint)
+    row(6,"Verkaufszone",ready ? price(sellEdge)+" – "+price(ceiling) : "–",rose)
+    row(7,"Setup",cause,amber)
+    row(8,"Entry · SL · TP",pos!=0 ? price(ep)+" · "+price(sl)+" · "+price(tp) : "–",#88C4FF)
+    row(9,"* offen","N · +% · R · PF · DD in R",amber)
+    row(10,"Train A Kontakt"+(bookApos!=0 ? " *" : ""),stats(bookAn,bookAw,bookAr,bookAd,bookAgain,bookAloss),model=="A Kontakt" ? mint : light)
+    row(11,"Train B Mitte"+(bookBpos!=0 ? " *" : ""),stats(bookBn,bookBw,bookBr,bookBd,bookBgain,bookBloss),model=="B Mitte" ? mint : light)
+    row(12,"Train C Umkehr"+(bookCpos!=0 ? " *" : ""),stats(bookCn,bookCw,bookCr,bookCd,bookCgain,bookCloss),model=="C Umkehr" ? mint : light)
+    row(13,"Train D Bruch"+(bookDpos!=0 ? " *" : ""),stats(bookDn,bookDw,bookDr,bookDd,bookDgain,bookDloss),model=="D Bruch" ? mint : light)
+    row(14,"Test A Kontakt"+(bookEpos!=0 ? " *" : ""),stats(bookEn,bookEw,bookEr,bookEd,bookEgain,bookEloss),model=="A Kontakt" ? mint : light)
+    row(15,"Test B Mitte"+(bookFpos!=0 ? " *" : ""),stats(bookFn,bookFw,bookFr,bookFd,bookFgain,bookFloss),model=="B Mitte" ? mint : light)
+    row(16,"Test C Umkehr"+(bookGpos!=0 ? " *" : ""),stats(bookGn,bookGw,bookGr,bookGd,bookGgain,bookGloss),model=="C Umkehr" ? mint : light)
+    row(17,"Test D Bruch"+(bookHpos!=0 ? " *" : ""),stats(bookHn,bookHw,bookHr,bookHd,bookHgain,bookHloss),model=="D Bruch" ? mint : light)
+    row(18,"Tag R | Limit",fmt2(todayR)+" | "+(capR==0 ? "aus" : fmt2(capR)),canRisk(todayR) ? light : rose)
+    row(19,"Plan | Netto USD",fmt2(budget)+" | "+fmt2(netR*budget),amber)
+    if details
+        row(20,"BUY / SELL · Punkte",ready ? str.tostring(qBuy[k])+" / "+str.tostring(qSell[k]) : "–",amber)
+        row(21,"Letztes Ende",lastExit,light)
+        row(22,"Berlin · Daten",stamp(beginTest)+" – "+stamp(endTest),light)
+        row(23,"Ziel · Kosten/oz",num(mult)+"× · "+fmt2(costs)+" USD",amber)
+        row(24,"Ø R | Ø Dauer",n>0 ? fmt2(netR/n)+" R | "+num(held/60000.0/n)+" min" : "–",light)
+        row(25,"BUY | SELL · N / R",segment(0)+" | "+segment(1),light)
+        row(26,"Verlustserie max. | Starts/Tag",str.tostring(worst)+" | "+(daysN>0 ? fmt2(1.0*entries/daysN) : "–"),light)
+        row(27,"Papiergröße · oz",pos!=0 and windowOK ? fmt2(math.floor(100*budget/(math.abs(ep-sl)+costs))/100) : "–",light)
