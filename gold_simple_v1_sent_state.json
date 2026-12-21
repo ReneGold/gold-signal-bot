@@ -1,8 +1,8 @@
 {
-  "last_sent_signal_close": "2026-12-18T17:45:00+00:00",
-  "side": "KAUFEN / LONG",
-  "sent_utc": "2026-12-18T17:45:45.296748+00:00",
-  "entry": 3655.74,
-  "stop": 3644.67,
-  "target": 3677.87
+  "last_sent_signal_close": "2026-12-21T02:45:00+00:00",
+  "side": "VERKAUFEN / SHORT",
+  "sent_utc": "2026-12-21T02:45:37.893480+00:00",
+  "entry": 3647.3,
+  "stop": 3656.33,
+  "target": 3629.24
 }
