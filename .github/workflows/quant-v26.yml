@@ -38,8 +38,10 @@ jobs:
                   try:
                       data=fetch(end)
                   except (RuntimeError, ValueError):
-                      print('Q26 historical limit',len(pages))
-                      break
+                      print('Q26 retry after pause',len(pages))
+                      time.sleep(65)
+                      calls=1
+                      data=fetch(end)
                   pages.append(data)
                   end=data.timestamp.min()-STEP
                   if end<begin: break
