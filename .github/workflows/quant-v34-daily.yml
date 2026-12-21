@@ -1,0 +1,64 @@
+name: Quant V34 daily paper
+on:
+  schedule:
+    - cron: '37 22 * * 1-5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/quant-v34-daily.yml]
+permissions:
+  contents: read
+concurrency:
+  group: v34-paper-daily
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 15a438bc7640cd924a2abc290117e85a235f9058
+          persist-credentials: false
+      - run: python3 -m pip install scikit-learn==1.8.0 pandas numpy xgboost-cpu==3.0.4
+      - run: cd quant && python3 -m unittest test_v34 test_v33 test_v32
+      - name: Daily closed M5 replay from Dec 22 Berlin
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: |
+          cd quant
+          python3 - <<'PY'
+          from v34 import pd, STEP, START, fetch, report
+          import os,time,io,contextlib
+          now=pd.Timestamp.now(tz='Europe/Berlin')
+          day=now.normalize()
+          if now.hour<22: day-=pd.DateOffset(days=1)
+          if day<pd.Timestamp(START,tz='Europe/Berlin'):
+              print('V34 ready. No forward observations before',START)
+              raise SystemExit(0)
+          if not os.getenv('TWELVE_DATA_API_KEY'): raise SystemExit('Missing data key')
+          end=(day+pd.Timedelta(hours=22)).tz_convert('UTC')-STEP
+          pages=[]
+          while end>=pd.Timestamp('2026-12-01',tz='UTC'):
+              if pages and len(pages)%8==0: time.sleep(65)
+              try:
+                  page=fetch(end)
+              except (RuntimeError,ValueError):
+                  time.sleep(65)
+                  page=fetch(end)
+              if page.empty or page.timestamp.min()>end: raise SystemExit('Invalid history')
+              pages.append(page)
+              end=page.timestamp.min()-STEP
+          d=pd.concat(pages).sort_values('timestamp')
+          log=io.StringIO()
+          with contextlib.redirect_stdout(log): report(d,True)
+          print(log.getvalue())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('### V34 · Simulation ab 22.12.2026 · letzter Datenpunkt',d.timestamp.max(),file=f)
+              print('|Modell|Abgeschlossen|Netto R|Stress R|Lücken|Offen|',file=f)
+              print('|---|---|---|---|---|---|',file=f)
+              for mode in ('P','S','PS'):
+                  a=pd.read_csv('forward34_'+mode+'.csv')
+                  z=a[a.status=='closed']
+                  print('|',mode,'|',len(z),'|',round(float(z.net.sum()),2),'|',round(float(z.stress.sum()),2),'|',sum(a.status=='gap'),'|',sum(a.status=='pending'),'|',file=f)
+          PY
