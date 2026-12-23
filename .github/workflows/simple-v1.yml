@@ -1,0 +1,23 @@
+name: AURUM SIMPLE V1 M5 research
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/simple-v1.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install numpy pandas
+      - run: python3 research/check_simple.py
+      - name: Evaluate closed M5 bars, aggregate output only
+        env:
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+        run: python3 research/simple_v1.py
