@@ -1,0 +1,62 @@
+//@version=6
+indicator("AURUM SIMPLE V1.1 | Papier", overlay=true, max_labels_count=500)
+mode = input.string("A", "A beide | B Short | C Long | D beide H1 | E Short H1", options=["A","B","C","D","E"])
+fee = input.float(0.50, "Kosten USD/oz gesamt", minval=0, step=0.1)
+if not timeframe.isminutes or timeframe.multiplier != 5
+    runtime.error("Bitte XAUUSD auf 5 Minuten einstellen.")
+fast = ta.ema(close, 20)
+slow = ta.ema(close, 50)
+[diP, diM, adx] = ta.dmi(14, 14)
+dist = math.ceil(150 * ta.atr(14)) / 100
+hourTrend() =>
+    f = ta.ema(close,20)
+    s = ta.ema(close,50)
+    f[1]>s[1] and s[1]>s[2] ? 1 : f[1]<s[1] and s[1]<s[2] ? -1 : 0
+ht = request.security(syminfo.tickerid, "60", hourTrend(), lookahead=barmerge.lookahead_on)
+buy = fast>slow and slow>slow[1] and low<=fast and close>fast and close>open
+sell = fast<slow and slow<slow[1] and high>=fast and close<fast and close<open
+sig = adx>20 and dist>0 and bar_index>=250 ? (buy ? 1 : sell ? -1 : 0) : 0
+active = not na(time("5","0100-2000:23456","UTC"))
+lastBar = hour(time,"UTC")==19 and minute(time,"UTC")==55
+var int side = 0
+var float entry = na
+var float sl = na
+var float tp = na
+var float qty = na
+var float daily = 0
+var float total = 0
+var int n = 0
+var int wins = 0
+if active and (not active[1] or dayofmonth(time,"UTC") != dayofmonth(time[1],"UTC"))
+    daily := 0
+allowed = (mode!="B" and mode!="E" or sig[1]<0) and (mode!="C" or sig[1]>0) and (mode!="D" and mode!="E" or ht==sig[1])
+start = active and active[1] and time-time[1]==300000 and side==0 and sig[1]!=0 and allowed and daily >= -25.00000001
+fmt(float x) => str.tostring(x,"#.00")
+if start
+    side := sig[1]
+    entry := open
+    sl := entry-side*dist[1]
+    tp := entry+side*2*dist[1]
+    qty := 25/(dist[1]+fee)
+    label.new(bar_index,entry,(side==1?"KAUF ":"VERKAUF ")+fmt(entry)+"\nSL "+fmt(sl)+"  TP "+fmt(tp),style=side==1?label.style_label_up:label.style_label_down,color=side==1?color.teal:color.red,textcolor=color.white)
+plot(side!=0?sl:na,"SL",color.red,style=plot.style_linebr)
+plot(side!=0?tp:na,"TP",color.teal,style=plot.style_linebr)
+if side!=0 and barstate.isconfirmed
+    gap = side*(open-sl)<=0
+    hit = side==1 ? low<=sl : high>=sl
+    goal = side==1 ? high>=tp : low<=tp
+    ahead = side*(open-tp)>=0
+    if hit or goal or lastBar
+        px = gap ? open : ahead ? tp : hit ? sl : goal ? tp : close
+        net = qty*((px-entry)*side-fee)
+        daily += net
+        total += net
+        n += 1
+        wins += net>0 ? 1 : 0
+        label.new(bar_index,px,(gap?"SL Gap":ahead?"TP":hit?"SL":goal?"TP":"Ende")+" "+fmt(net)+" USD",style=label.style_label_left,color=net>0?color.teal:color.red,textcolor=color.white)
+        side := 0
+plot(fast,"EMA 20",color.teal)
+plot(slow,"EMA 50",color.orange)
+var table panel = table.new(position.top_right,1,1)
+if barstate.islast
+    table.cell(panel,0,0,"SIMPLE "+mode+" | Papier | "+(side==1?"LONG":side == -1?"SHORT":"WARTEN")+"\nGewonnen "+str.tostring(wins)+" / "+str.tostring(n)+" geschlossen\nHeute "+fmt(daily)+" USD | Gesamt "+fmt(total)+" USD",text_color=color.white,bgcolor=color.navy)
