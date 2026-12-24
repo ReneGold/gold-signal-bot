@@ -253,6 +253,15 @@
       "status": "TAKE_PROFIT",
       "exit_candle_close": "2026-12-23T23:30:00+00:00",
       "result_r": 2.0
+    },
+    {
+      "signal_close": "2026-12-24T01:30:00+00:00",
+      "side": "VERKAUFEN / SHORT",
+      "entry": 3608.5,
+      "stop": 3616.58,
+      "target": 3592.33,
+      "source": "delivered_paper_signal",
+      "status": "OPEN"
     }
   ]
 }
