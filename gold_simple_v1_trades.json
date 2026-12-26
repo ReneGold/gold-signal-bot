@@ -316,7 +316,9 @@
       "stop": 3641.61,
       "target": 3635.82,
       "source": "delivered_paper_signal",
-      "status": "OPEN"
+      "status": "AMBIGUOUS_SAME_CANDLE",
+      "exit_candle_close": "2026-12-26T08:00:00+00:00",
+      "result_r": null
     }
   ]
 }
