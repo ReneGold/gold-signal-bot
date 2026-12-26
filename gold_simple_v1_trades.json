@@ -319,6 +319,15 @@
       "status": "AMBIGUOUS_SAME_CANDLE",
       "exit_candle_close": "2026-12-26T08:00:00+00:00",
       "result_r": null
+    },
+    {
+      "signal_close": "2026-12-26T08:15:00+00:00",
+      "side": "VERKAUFEN / SHORT",
+      "entry": 3639.68,
+      "stop": 3641.65,
+      "target": 3635.75,
+      "source": "delivered_paper_signal",
+      "status": "OPEN"
     }
   ]
 }
