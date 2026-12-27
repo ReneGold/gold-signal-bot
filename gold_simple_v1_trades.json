@@ -341,6 +341,15 @@
       "status": "STOP_LOSS",
       "exit_candle_close": "2026-12-27T23:15:00+00:00",
       "result_r": -1.0
+    },
+    {
+      "signal_close": "2026-12-27T23:30:00+00:00",
+      "side": "VERKAUFEN / SHORT",
+      "entry": 3629.32,
+      "stop": 3632.35,
+      "target": 3623.27,
+      "source": "delivered_paper_signal",
+      "status": "OPEN"
     }
   ]
 }
