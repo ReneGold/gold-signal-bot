@@ -451,6 +451,15 @@
       "status": "AMBIGUOUS_SAME_CANDLE",
       "exit_candle_close": "2027-01-01T08:45:00+00:00",
       "result_r": null
+    },
+    {
+      "signal_close": "2027-01-01T12:45:00+00:00",
+      "side": "KAUFEN / LONG",
+      "entry": 3576.91,
+      "stop": 3575.78,
+      "target": 3579.17,
+      "source": "delivered_paper_signal",
+      "status": "OPEN"
     }
   ]
 }
