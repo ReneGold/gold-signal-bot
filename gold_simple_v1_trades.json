@@ -548,6 +548,15 @@
       "target": 3574.43,
       "source": "delivered_paper_signal",
       "status": "OPEN"
+    },
+    {
+      "signal_close": "2027-01-02T12:00:00+00:00",
+      "side": "VERKAUFEN / SHORT",
+      "entry": 3575.56,
+      "stop": 3576.29,
+      "target": 3574.11,
+      "source": "delivered_paper_signal",
+      "status": "OPEN"
     }
   ]
 }
